@@ -91,6 +91,12 @@ const server = http.createServer(async (req, res) => {
   cache.on('error', (e) => console.error('[cache]', e.message));
   await reessayer('cache', () => cache.connect());
   const conn = await reessayer('bus', () => amqp.connect(process.env.AMQP_URL || 'amqp://bus:5672'));
+  // Le bus redemarre (mise a jour, panne, reboot du cluster) : la connexion
+  // est perdue et ce code ne sait pas la retablir. Sans arret, le processus
+  // reste "healthy" et repond 500 a chaque publication ("Channel closed").
+  // On s'arrete : Swarm relance une tache neuve, qui se reconnecte.
+  conn.on('error', (e) => console.error('[bus]', e.message));
+  conn.on('close', () => { console.error('[bus] connexion perdue : arret, Swarm relance la tache'); process.exit(1); });
   canal = await conn.createChannel();
   await canal.assertQueue(FILE_EVT, { durable: true });
   server.listen(PORT, '0.0.0.0', () => console.log(`[publications] v${VERSION} :${PORT} host=${os.hostname()}`));

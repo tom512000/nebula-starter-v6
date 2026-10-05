@@ -34,6 +34,11 @@ http.createServer((req, res) => {
   await fs.mkdir(SORTIE, { recursive: true });
 
   const conn = await reessayer('bus', () => amqp.connect(process.env.AMQP_URL || 'amqp://bus:5672'));
+  // Connexion perdue = plus aucune consommation, alors que /health repond
+  // toujours 200 : les messages s'accumuleraient sans que rien ne le signale.
+  // On s'arrete : Swarm relance une tache neuve, qui se reabonne a la file.
+  conn.on('error', (e) => console.error('[bus]', e.message));
+  conn.on('close', () => { console.error('[bus] connexion perdue : arret, Swarm relance la tache'); process.exit(1); });
   const canal = await conn.createChannel();
   await canal.assertQueue(FILE_EVT, { durable: true });
 
