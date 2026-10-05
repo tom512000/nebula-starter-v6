@@ -70,12 +70,17 @@ services:
       - --accesslog=true
       - --log.level=INFO
       - --metrics.prometheus=true     # sur le point d'entree interne, non publie
+    # La sonde lance un NOUVEAU processus traefik a chaque appel. Avec 3 s de
+    # delai et 0,5 CPU, elle a expire 3 fois de suite pendant une mise a jour
+    # (noeud charge) : Swarm a remplace le Traefik du manager -> quelques
+    # secondes sans reponse puis 404 le temps de recharger les routes
+    # (constate au scenario 7). Delai et tolerance relevés, CPU a 1.
     healthcheck:
       test: ["CMD", "traefik", "healthcheck", "--ping"]
-      interval: 10s
-      timeout: 3s
-      retries: 3
-      start_period: 10s
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 20s
     ports:
       # LE seul port publie du cluster. Mode host : un port par noeud,
       # sans passer par le routing mesh (IP client conservee).
@@ -97,7 +102,7 @@ services:
         monitor: 20s
       restart_policy: { condition: any, delay: 5s }
       resources:
-        limits: { cpus: "0.50", memory: 96M }
+        limits: { cpus: "1.0", memory: 128M }
         reservations: { memory: 32M }
       labels:
         - traefik.enable=true
