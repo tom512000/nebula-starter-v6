@@ -1,27 +1,87 @@
-SHELL    := /bin/bash
-REGISTRY ?= registry.local:5000
-TAG      ?= v1
-HOST     ?= nebula.local
+# ===========================================================================
+# Nebula : toutes les commandes se lancent depuis le POSTE, a la racine du
+# depot (Git Bash sous Windows). Les cibles "cluster" s'executent sur le
+# manager via vagrant ssh ; le depot y est monte dans /vagrant.
+#   make            -> cette aide
+# ===========================================================================
+SHELL       := /bin/bash
+.SHELLFLAGS := -o pipefail -c
+TAG     ?=
+VERSION ?=
+S       ?= publications
+N       ?= 3
+
+# Execute une commande sur le manager, a la racine du depot. Le sed retire le
+# suivi de progression de "--detach=false", illisible hors terminal.
+SUR_MANAGER = vagrant ssh nebula-manager -c 'cd /vagrant && $(1)' 2>/dev/null | tr -d '\r' \
+              | sed -E '/^(overall progress|verify: Waiting|[0-9]+\/[0-9]+: *$$)/d'
 
 .DEFAULT_GOAL := help
-.PHONY: help dev dev-down build edge deploy smoke clean
+.PHONY: help dev dev-down cluster cluster-stop cluster-start cluster-detruire noeuds \
+        registry secrets edge admin pipeline deploy etat logs smoke scale rollback \
+        backup restore service retirer
 
 help: ## Affiche cette aide
-	@grep -hE '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[1m%-10s\033[0m %s\n",$$1,$$2}'
+	@grep -hE '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[1m%-16s\033[0m %s\n",$$1,$$2}'
 
-dev: ## Lance les 7 services en local, hors Swarm (verification rapide)
+# --- Developpement local (hors Swarm) ---------------------------------------
+dev: ## Lance les 7 services en local, hors Swarm (verification du code)
 	docker compose -f compose.dev.yml up --build -d && docker compose -f compose.dev.yml ps
 dev-down: ## Arrete l'environnement local
 	docker compose -f compose.dev.yml down
-build: ## Construit et pousse les 3 images
-	REGISTRY=$(REGISTRY) ./scripts/build-push.sh $(TAG)
-edge: ## Deploie le point d'entree Traefik (fourni)
-	docker network create --driver overlay --attachable edge_public || true
-	docker stack deploy -c swarm/stack.edge.yml edge
-deploy: ## Deploie Nebula (votre stack completee)
-	REGISTRY=$(REGISTRY) TAG=$(TAG) docker stack deploy \
-	  -c swarm/stack.nebula.todo.yml --with-registry-auth nebula
-smoke: ## Verifie la chaine complete
-	./scripts/smoke.sh $(HOST)
-clean: ## Retire la stack
-	docker stack rm nebula
+
+# --- Cluster : cycle de vie des machines ------------------------------------
+cluster: ## Cree les 3 VMs et forme le Swarm (depuis zero)
+	vagrant up
+	bash scripts/cluster-swarm.sh
+cluster-stop: ## Eteint proprement : manager d'abord, puis les workers
+	vagrant halt nebula-manager
+	vagrant halt nebula-worker1
+	vagrant halt nebula-worker2
+cluster-start: ## Rallume : workers d'abord, puis le manager
+	vagrant up nebula-worker1 --no-provision
+	vagrant up nebula-worker2 --no-provision
+	vagrant up nebula-manager --no-provision
+cluster-detruire: ## Supprime les 3 VMs (IRREVERSIBLE : donnees comprises)
+	vagrant destroy -f
+noeuds: ## Liste des noeuds (qui dirige, qui est pret)
+	$(call SUR_MANAGER,docker node ls)
+
+# --- Registry (hors cluster) et secrets -------------------------------------
+registry: ## Demarre le registry sur le poste et y connecte poste + manager
+	bash scripts/registry-up.sh
+secrets: ## Genere les secrets (.secrets/, hors Git) et les cree dans le Swarm
+	$(call SUR_MANAGER,bash scripts/secrets.sh)
+
+# --- Livraison ---------------------------------------------------------------
+pipeline: ## CI : construit, analyse, tague (vX.Y.Z + sha), publie. VERSION=v1.0.0
+	@test -n "$(VERSION)" || { echo "VERSION=vX.Y.Z requis"; exit 1; }
+	bash scripts/pipeline.sh $(VERSION)
+edge: ## Deploie le point d'entree (Traefik) et son reseau
+	$(call SUR_MANAGER,docker network inspect edge_public >/dev/null 2>&1 || docker network create --driver overlay edge_public; docker stack deploy -c swarm/stack.edge.yml --detach=false edge)
+admin: ## Deploie l'outil d'administration (Portainer)
+	$(call SUR_MANAGER,docker stack deploy -c swarm/stack.admin.yml --detach=false admin)
+deploy: ## CD : deploie une version publiee. TAG=v1.0.0 (ou sha-xxxxxxx)
+	@test -n "$(TAG)" || { echo "TAG=vX.Y.Z requis"; exit 1; }
+	$(call SUR_MANAGER,bash scripts/deploy.sh $(TAG))
+
+# --- Exploitation ------------------------------------------------------------
+etat: ## Services, machines, instances, versions (une commande)
+	$(call SUR_MANAGER,bash scripts/etat.sh)
+logs: ## Journaux d'un service, toutes instances. S=comptes
+	$(call SUR_MANAGER,docker service logs --timestamps --tail 30 nebula_$(S))
+smoke: ## Verifie la chaine complete depuis le poste (NODE_IP=... optionnel)
+	bash scripts/smoke.sh
+scale: ## Change le nombre d'instances. S=comptes N=6
+	$(call SUR_MANAGER,docker service scale --detach=false nebula_$(S)=$(N))
+rollback: ## Retour a la version precedente d'un service. S=publications
+	$(call SUR_MANAGER,docker service rollback --detach=false nebula_$(S))
+backup: ## Sauvegarde la base dans backups/ (sur le poste)
+	$(call SUR_MANAGER,bash scripts/db-backup.sh)
+restore: ## Restaure une sauvegarde. F=nebula-AAAAMMJJ-HHMMSS.dump
+	@test -n "$(F)" || { echo "F=<fichier de backups/> requis"; exit 1; }
+	$(call SUR_MANAGER,bash scripts/db-restore.sh $(F))
+service: ## Ajoute un service. NOM=x IMAGE=img:tag PORT=80 (puis make deploy)
+	bash scripts/ajouter-service.sh $(NOM) '$(IMAGE)' $(PORT)
+retirer: ## Retire la stack applicative (volumes conserves)
+	$(call SUR_MANAGER,docker stack rm nebula)
