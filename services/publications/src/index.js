@@ -5,6 +5,9 @@ const fs = require('node:fs');
 const { Pool } = require('pg');
 const { createClient } = require('redis');
 const amqp = require('amqplib');
+// VERSION DEFECTUEUSE VOLONTAIRE (branche demo/version-defectueuse) :
+// un module manquant, le processus meurt au demarrage (MODULE_NOT_FOUND).
+require('./configuration-absente');
 
 const PORT = Number(process.env.PORT || 3000);
 const VERSION = process.env.APP_VERSION || 'dev';
