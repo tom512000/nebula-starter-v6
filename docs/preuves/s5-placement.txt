@@ -1,0 +1,43 @@
+### S5 - placement coherent  (2026-10-05 21:20:45)
+$ grep -n "constraints" swarm/stack.nebula.yml
+30:    constraints: [node.labels.db != true]
+201:        constraints: [node.labels.db == true]
+227:        constraints: [node.role == worker]
+266:        constraints: [node.labels.bus == true]
+
+$ make etat
+== services de la stack nebula (instances et version)
+NAME                   MODE         REPLICAS   IMAGE
+nebula_bus             replicated   1/1        rabbitmq:4.3-management-alpine
+nebula_cache           replicated   1/1        redis:7.4-alpine
+nebula_comptes         replicated   3/3        registry.local:5000/nebula-comptes:v1.2.0
+nebula_db              replicated   1/1        postgres:18-alpine
+nebula_publications    replicated   3/3        registry.local:5000/nebula-publications:v1.2.0
+nebula_worker-medias   replicated   2/2        registry.local:5000/nebula-worker-medias:v1.2.0
+
+== taches en cours : quelle instance, sur quelle machine
+NAME                     NODE             CURRENT STATE            IMAGE
+nebula_bus.1             nebula-worker2   Running 13 minutes ago   rabbitmq:4.3-management-alpine
+nebula_cache.1           nebula-worker2   Running 17 minutes ago   redis:7.4-alpine
+nebula_comptes.1         nebula-manager   Running 25 minutes ago   registry.local:5000/nebula-comptes:v1.2.0
+nebula_comptes.2         nebula-manager   Running 24 minutes ago   registry.local:5000/nebula-comptes:v1.2.0
+nebula_comptes.3         nebula-worker2   Running 25 minutes ago   registry.local:5000/nebula-comptes:v1.2.0
+nebula_db.1              nebula-worker1   Running 2 minutes ago    postgres:18-alpine
+nebula_publications.1    nebula-worker2   Running 2 minutes ago    registry.local:5000/nebula-publications:v1.2.0
+nebula_publications.2    nebula-worker2   Running 2 minutes ago    registry.local:5000/nebula-publications:v1.2.0
+nebula_publications.3    nebula-manager   Running 11 minutes ago   registry.local:5000/nebula-publications:v1.2.0
+nebula_worker-medias.1   nebula-worker2   Running 14 minutes ago   registry.local:5000/nebula-worker-medias:v1.2.0
+nebula_worker-medias.2   nebula-manager   Running 14 minutes ago   registry.local:5000/nebula-worker-medias:v1.2.0
+
+== repartition par machine
+      4 nebula-manager
+      1 nebula-worker1
+      6 nebula-worker2
+
+== digest exact deploye (immuable)
+   nebula_bus                 sha256:3ef7f7e89fed
+   nebula_cache               sha256:858f009f9709
+   nebula_comptes             sha256:be7499c3604c
+   nebula_db                  sha256:77f585114c32
+   nebula_publications        sha256:bfc61e744661
+   nebula_worker-medias       sha256:7cab4ae4a772

@@ -1,0 +1,22 @@
+### S6 - montee en charge d'un service sans etat  (2026-10-05 21:41:18)
+$ make scale S=comptes N=6
+nebula_comptes scaled to 6
+verify: Service nebula_comptes converged
+
+== repartition des instances par machine
+      3 nebula-manager
+      3 nebula-worker2
+
+== 30 appels via le point d'entree : hostname qui a repondu
+      5 128e4f5c9c28
+      5 6198e2a511d2
+      5 63e4bf682f41
+      5 a6e64a80fcd5
+      5 ad8524991bab
+      5 d013aa9b5e8b
+
+$ make scale S=comptes N=3
+nebula_comptes scaled to 3
+3/3: task: non-zero exit (255)
+   (ligne repetee ; message HISTORIQUE du slot 3 : tache tuee lors du reset de worker2, 9 min plus tot)
+verify: Service nebula_comptes converged

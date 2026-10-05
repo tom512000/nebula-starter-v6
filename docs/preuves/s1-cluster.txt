@@ -1,0 +1,6 @@
+### S1 - les trois machines forment un seul cluster  (2026-10-05 21:20:19)
+$ make noeuds
+ID                            HOSTNAME         STATUS    AVAILABILITY   MANAGER STATUS   ENGINE VERSION
+kpch9flq9dswcllc2wm1d7y79 *   nebula-manager   Ready     Active         Leader           29.8.2
+k3c5l57rclr18t6lv7mfholz9     nebula-worker1   Ready     Active                          29.8.2
+7ji16dg5lcmk1atk4kermbs6u     nebula-worker2   Ready     Active                          29.8.2

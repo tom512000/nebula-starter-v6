@@ -1,0 +1,51 @@
+### Incident reel : nebula-worker2 fige (VirtualBox/Hyper-V)  (2026-10-05 21:33:35)
+VBox.log : vmmDevHeartbeatFlatlinedTimer: Guest seems to be unresponsive
+HOSTNAME         STATUS    AVAILABILITY
+nebula-manager   Ready     Active
+nebula-worker1   Ready     Active
+nebula-worker2   Down      Active
+
+NAME                   REPLICAS
+nebula_bus             1/1
+nebula_cache           2/1
+nebula_comptes         4/3
+nebula_db              1/1
+nebula_publications    2/3
+nebula_worker-medias   2/2
+
+NAME                     NODE             CURRENT STATE             ERROR
+nebula_bus.1                              Pending 9 minutes ago     "no suitable node (scheduling …"
+nebula_cache.1           nebula-worker1   Running 9 minutes ago     
+nebula_comptes.1         nebula-manager   Running 38 minutes ago    
+nebula_comptes.2         nebula-manager   Running 37 minutes ago    
+nebula_comptes.3         nebula-manager   Running 9 minutes ago     
+nebula_db.1              nebula-worker1   Running 15 minutes ago    
+nebula_publications.1    nebula-manager   Starting 31 seconds ago   
+nebula_publications.2    nebula-manager   Starting 51 seconds ago   
+nebula_publications.3    nebula-manager   Starting 48 seconds ago   
+nebula_worker-medias.1   nebula-manager   Running 23 seconds ago    
+nebula_worker-medias.2   nebula-manager   Preparing 4 seconds ago   
+
+== l'application vue du poste, via le manager et worker1
+192.168.56.120 : health 404 | fil 404 | comptes/1 200 | POST publication 404
+192.168.56.121 : health 404 | fil 404 | comptes/1 200 | POST publication 404
+reset de nebula-worker2 a 21:34:28
+/api/fil de nouveau 200 apres 205 s (21:37:52)
+== etat apres retour de worker2 (21:39:04)
+nebula-manager Ready
+nebula-worker1 Ready
+nebula-worker2 Ready
+nebula_bus 1/1
+nebula_cache 1/1
+nebula_comptes 3/3
+nebula_db 1/1
+nebula_publications 3/3
+nebula_worker-medias 2/2
+  le point d'entree repond (/api/health)              OK
+  creation d'un compte (smoke-1709925374 -> id 5)     OK
+  lecture du compte /api/comptes/5                    OK
+  publication (verifie l'auteur aupres de comptes)    OK
+  auteur inconnu refuse (400)                         OK
+  lecture du fil                                      OK
+  db, bus et cache NON joignables de l'exterieur      OK
+
