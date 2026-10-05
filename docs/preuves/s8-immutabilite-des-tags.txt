@@ -1,0 +1,12 @@
+== tentative de republier v1.3.0 (doit etre refusee)
+== pipeline v1.3.0 / commit ab5d0c2e60fb596bb44fc4e4f720d3b53f1a89cf / 2026-10-05T21:53:00+02:00
+== 1. immutabilite : v1.3.0 ne doit pas deja exister
+!! nebula-comptes:v1.3.0 est deja publie. Un tag publie ne se reecrit pas : incrementez la version.
+== publication de v1.3.1
+== pipeline v1.3.1 / commit ab5d0c2e60fb596bb44fc4e4f720d3b53f1a89cf / 2026-10-05T21:53:04+02:00
+== 1. immutabilite : v1.3.1 ne doit pas deja exister
+== 2. construction
+== 3. analyse de vulnerabilites (bloquante : CRITICAL corrigeables)
+== 4. publication
+== termine. Deploiement (etape distincte, declenchee a la main) :
+   journal : logs/pipeline-v1.3.1-sha-ab5d0c2.log

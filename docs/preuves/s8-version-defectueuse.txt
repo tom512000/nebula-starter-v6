@@ -1,0 +1,43 @@
+### S8 - version defectueuse puis retour arriere  (2026-10-05 21:55:04)
+En place : v1.3.0 (saine). Deployee : v1.3.1 = publications avec require d'un module absent
+(branche demo/version-defectueuse). Charge continue depuis le poste pendant tout l'exercice.
+
+T0 = 21:55:04 : make deploy TAG=v1.3.1
+verify: Service 7zc5hliovbywwkmmcp0q04j9w converged
+verify: Service q588akceddq1kk975k5kv4sol converged
+verify: Service u9doaue9ngv3do1mqjx6hzv33 converged
+verify: Service lbn9qe1mw3u7q2o9j04vh9nwr converged
+verify: Service zbj42vhuja86z48sh8y2bsdya converged
+rollback: rollback completed
+nebula_comptes         replicated   3/3        registry.local:5000/nebula-comptes:v1.3.1
+nebula_publications    replicated   3/3        registry.local:5000/nebula-publications:v1.3.0
+nebula_worker-medias   replicated   2/2        registry.local:5000/nebula-worker-medias:v1.3.1
+fin de la commande : 21:58:23
+
+UpdateStatus = {"State":"rollback_completed","StartedAt":"2026-10-05T19:55:45.974778497Z","CompletedAt":"2026-10-05T19:56:31.221835485Z","Message":"rollback completed"}
+
+NAME                        IMAGE                                            NODE             CURRENT STATE             ERROR
+nebula_publications.1       registry.local:5000/nebula-publications:v1.3.0   nebula-worker2   Running 9 minutes ago     
+ \_ nebula_publications.1   registry.local:5000/nebula-publications:v1.2.0   nebula-manager   Shutdown 9 minutes ago    
+ \_ nebula_publications.1   registry.local:5000/nebula-publications:v1.2.0   nebula-manager   Complete 21 minutes ago   
+ \_ nebula_publications.1   registry.local:5000/nebula-publications:v1.2.0   nebula-manager   Failed 22 minutes ago     "task: non-zero exit (1): dock…"
+
+== constat dans les journaux :
+nebula_publications.2.o1f7lyp6mt5v@nebula-manager    | Error: Cannot find module './configuration-absente'
+nebula_publications.2.o1f7lyp6mt5v@nebula-manager    |   code: 'MODULE_NOT_FOUND',
+== bilan de charge (300 s via 192.168.56.120) : 616 requetes
+   codes HTTP :
+         308 200
+         154 201
+   versions servies (/api/health), dans l'ordre :
+         154 version=v1.3.0
+   echecs : 0   (detail : logs/charge-s8.log)
+
+== variante MANUELLE : retour arriere de comptes (v1.3.1 -> version precedente)
+$ time make rollback S=comptes
+nebula_comptes
+rollback: manually requested rollback
+verify: Service nebula_comptes converged
+duree de la commande : 82 s (attente de convergence comprise)
+UpdateStatus = {"State":"rollback_completed","StartedAt":"2026-10-05T20:00:28.987528713Z","CompletedAt":"2026-10-05T20:01:25.83637339Z","Message":"rollback completed"}
+image = registry.local:5000/nebula-comptes:v1.3.0@sha256:de0e02572d30a

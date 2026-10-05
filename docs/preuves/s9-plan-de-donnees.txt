@@ -1,0 +1,31 @@
+### S9 - panne du plan de donnees  (2026-10-05 22:04:33)
+== donnee temoin
+{"id":6,"pseudo":"temoin-220433","cree_le":"2026-10-05T20:04:32.833Z"}
+publications en base : 20 (20 max affichees)
+
+== 1. sauvegarde
+$ make backup
+== sauvegarde OK : backups/nebula-20261005-200449.dump (12K)
+
+== 2. panne simple : le conteneur de la base est tue (docker kill sur nebula-worker1)
+20:06:12
+db tuee
+nebula-worker1 Running Running 51 seconds ago 
+nebula-worker1 Shutdown Failed about a minute ago "task: non-zero exit (137)"
+lecture du temoin apres relance : {"id":6,"pseudo":"temoin-220433","cree_le":"2026-10-05T20:04:32.833Z"}
+
+== 3. catastrophe : le volume de la base est perdu
+db arretee (replicas=0)
+nebula_db_data
+volume nebula_db_data SUPPRIME
+verification : aucun volume nebula_db_data sur nebula-worker1
+db relancee sur un volume VIDE : nebula-worker1 Running 54 seconds ago
+lecture du temoin (id 6) : HTTP 404   <- 404 attendu : donnees perdues
+seul compte restant (init.sql) : {"id":1,"pseudo":"ada","cree_le":"2026-10-05T20:12:21.405Z"}
+
+== 4. restauration
+$ make restore F=nebula-20261005-200449.dump
+== restauration OK depuis backups/nebula-20261005-200449.dump
+lecture du temoin (id 6) : {"id":6,"pseudo":"temoin-220433","cree_le":"2026-10-05T20:04:32.833Z"}
+compte d'origine : {"id":1,"pseudo":"ada","cree_le":"2026-10-05T15:02:55.354Z"}
+duree totale perte + restauration : 230 s
