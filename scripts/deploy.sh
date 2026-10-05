@@ -28,7 +28,9 @@ echo "== docker stack deploy ${FILES[*]}"
 # --with-registry-auth : le manager transmet ses identifiants aux workers,
 # sinon ils ne peuvent pas tirer les images.
 # --detach=false : la commande attend la convergence (et montre un rollback).
-docker stack deploy "${FILES[@]}" --with-registry-auth --detach=false nebula
+# --prune : un service dont le fichier a disparu est retire (deploiement
+# declaratif : le cluster reflete exactement les fichiers).
+docker stack deploy "${FILES[@]}" --with-registry-auth --prune --detach=false nebula
 
 echo
 bash scripts/etat.sh

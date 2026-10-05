@@ -1,0 +1,29 @@
+### S10 - ajout d'un service imprevu  (2026-10-05 22:14:58)
+Demande : un service 'notifications' (image traefik/whoami:v1.10, port 80), route et deploye.
+T0 = 22:14:59
+$ make service NOM=notifications IMAGE=traefik/whoami:v1.10 PORT=80
+== swarm/services/notifications.yml cree. Deployer : make deploy TAG=<version en cours>
+   puis : curl --resolve nebula.local:80:192.168.56.120 http://nebula.local/svc/notifications/
+$ make deploy TAG=v1.2.0
+== docker stack deploy -c swarm/stack.nebula.yml -c swarm/services/notifications.yml
+Creating service nebula_notifications
+nebula_notifications   replicated   2/2        traefik/whoami:v1.10
+nebula_notifications.1   nebula-worker2   Running 3 minutes ago    traefik/whoami:v1.10
+nebula_notifications.2   nebula-manager   Running 3 minutes ago    traefik/whoami:v1.10
+   nebula_notifications       sha256:1699d99cb4b9
+
+== verification depuis le poste (2 instances, routage par labels)
+      3 Hostname: bc50c4c0c16a
+      3 Hostname: fb638eb4e68c
+fin = 22:18:56 ; duree totale : 238 s
+
+== fichiers touches : uniquement le nouveau fichier
+?? docs/preuves/s10-ajout-service.txt
+?? swarm/services/
+
+== swarm/stack.edge.yml et swarm/stack.nebula.yml : inchanges
+(diff vide)
+
+== retrait du service (fichier supprime, puis make deploy : --prune)
+Removing service nebula_notifications
+services : 6
