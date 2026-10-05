@@ -38,10 +38,8 @@ cluster-stop: ## Eteint proprement : manager d'abord, puis les workers
 	vagrant halt nebula-manager
 	vagrant halt nebula-worker1
 	vagrant halt nebula-worker2
-cluster-start: ## Rallume : workers d'abord, puis le manager
-	vagrant up nebula-worker1 --no-provision
-	vagrant up nebula-worker2 --no-provision
-	vagrant up nebula-manager --no-provision
+cluster-start: ## Rallume : workers d abord, puis le manager (chien de garde anti-gel)
+	bash scripts/cluster-start.sh
 cluster-detruire: ## Supprime les 3 VMs (IRREVERSIBLE : donnees comprises)
 	vagrant destroy -f
 noeuds: ## Liste des noeuds (qui dirige, qui est pret)

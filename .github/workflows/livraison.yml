@@ -1,0 +1,48 @@
+# ===========================================================================
+# Livraison Nebula : MEME flux que "make pipeline" / "make deploy", execute
+# par un runner auto-heberge installe sur le poste qui heberge le cluster
+# (le registry et les VMs ne sont pas joignables depuis un runner GitHub).
+#
+#   - integration : a chaque tag vX.Y.Z pousse -> build, scan bloquant,
+#     tags vX.Y.Z + sha-<commit>, push. AUCUN deploiement.
+#   - deploiement : uniquement a la main (workflow_dispatch), sur un tag
+#     deja publie, avec validation de l'environnement "production".
+# Les identifiants ne sont jamais dans le depot : .secrets/ sur le runner.
+# ===========================================================================
+name: Livraison
+
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Version publiee a deployer (vX.Y.Z ou sha-xxxxxxx)"
+        required: true
+
+concurrency:
+  group: nebula-livraison
+  cancel-in-progress: false      # deux deploiements simultanes = etat imprevisible
+
+jobs:
+  integration:
+    if: github.event_name == 'push'
+    runs-on: [self-hosted, nebula]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Construire, analyser, taguer, publier
+        run: bash scripts/pipeline.sh "${GITHUB_REF_NAME}"
+
+  deploiement:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: [self-hosted, nebula]
+    environment: production      # validation manuelle exigee
+    steps:
+      - uses: actions/checkout@v4
+      - name: Deployer une image deja publiee (jamais de build ici)
+        run: make deploy TAG="${{ inputs.tag }}"
+      - name: Verifier
+        run: make smoke
+      - name: Etat apres deploiement
+        if: always()
+        run: make etat

@@ -1,0 +1,70 @@
+### S2 - arret puis redemarrage complet du cluster  (2026-10-05)
+
+== avant l'arret (22:28:08) : donnee temoin (compte 6)
+{"id":6,"pseudo":"temoin-220433","cree_le":"2026-10-05T20:04:32.833Z"}
+
+$ make cluster-stop     (manager d abord, puis worker1, puis worker2)
+==> nebula-manager: Attempting graceful shutdown of VM...
+==> nebula-worker1: Attempting graceful shutdown of VM...
+==> nebula-worker2: Attempting graceful shutdown of VM...
+arret complet en 125 s ; les 3 VMs en poweroff
+
+$ make cluster-start    (workers d abord, manager en dernier ; chien de garde 420 s)
+== nebula-worker1 : demarrage (essai 1/3, delai 420s)
+   !! nebula-worker1 figee ou injoignable apres 421 s : arret force puis nouvel essai
+== nebula-worker1 : demarrage (essai 2/3, delai 420s)
+   nebula-worker1 joignable en 88 s
+== nebula-worker2 : demarrage (essai 1/3, delai 420s)
+   nebula-worker2 joignable en 96 s
+== nebula-manager : demarrage (essai 1/3, delai 420s)
+   !! nebula-manager figee ou injoignable apres 421 s : arret force puis nouvel essai
+== nebula-manager : demarrage (essai 2/3, delai 420s)
+   !! nebula-manager figee ou injoignable apres 421 s : arret force puis nouvel essai
+== nebula-manager : demarrage (essai 3/3, delai 420s)
+   nebula-manager joignable en 106 s
+== 3 VMs demarrees en 1570 s
+VMs demarrees en 1571 s
+service complet (lecture + ecriture) apres 1576 s (22:58:54)
+
+Lecture : un demarrage normal prend 88 a 106 s. Les 3 essais a 421 s sont des VMs figees au
+boot par VirtualBox sous Hyper-V (mode NEM), eteintes et relancees automatiquement.
+Cote Swarm : service complet 5 s apres l'arrivee du manager, AUCUNE intervention.
+
+== apres (22:59:28)
+$ make noeuds
+ID                            HOSTNAME         STATUS    AVAILABILITY   MANAGER STATUS   ENGINE VERSION
+kpch9flq9dswcllc2wm1d7y79 *   nebula-manager   Ready     Active         Leader           29.8.2
+k3c5l57rclr18t6lv7mfholz9     nebula-worker1   Ready     Active                          29.8.2
+7ji16dg5lcmk1atk4kermbs6u     nebula-worker2   Ready     Active                          29.8.2
+
+NAME                   REPLICAS   IMAGE
+admin_agent            3/3        portainer/agent:2.21.5
+admin_portainer        1/1        portainer/portainer-ce:2.21.5
+edge_socket-proxy      1/1        tecnativa/docker-socket-proxy:0.3.0
+edge_traefik           3/3        traefik:v3.6.25
+nebula_bus             1/1        rabbitmq:4.3-management-alpine
+nebula_cache           1/1        redis:7.4-alpine
+nebula_comptes         3/3        registry.local:5000/nebula-comptes:v1.2.0
+nebula_db              1/1        postgres:18-alpine
+nebula_publications    3/3        registry.local:5000/nebula-publications:v1.2.0
+nebula_worker-medias   2/2        registry.local:5000/nebula-worker-medias:v1.2.0
+
+donnee temoin (compte 6) : {"id":6,"pseudo":"temoin-220433","cree_le":"2026-10-05T20:04:32.833Z"}
+file du bus (messages en attente / en erreur) :
+name	messages
+publications.erreurs	0
+publications	0
+
+== chaine applicative sur http://nebula.local (via le noeud 192.168.56.120)
+  le point d'entree repond (/api/health)              OK
+  creation d'un compte (smoke-320935495 -> id 8)      OK
+  lecture du compte /api/comptes/8                    OK
+  publication (verifie l'auteur aupres de comptes)    OK
+  auteur inconnu refuse (400)                         OK
+  lecture du fil                                      OK
+  db, bus et cache NON joignables de l'exterieur      OK
+
+== cache (une ecriture invalide le cache : lecture 1 = db, lecture 2 = cache)
+  lecture 1 : db
+  lecture 2 : cache
+

@@ -1,64 +1,275 @@
-# Nebula : squelette de projet
+# Nebula — infrastructure Docker Swarm
 
-**Les trois services applicatifs sont écrits et ils fonctionnent.** Vous ne
-touchez pas à leur code. Tout ce qui est noté est de l'infrastructure.
+Réseau social minimal déployé sur un cluster **Docker Swarm de trois machines virtuelles**.
+Le sujet est l'infrastructure : cluster, réseaux, placement, secrets, mises à jour
+progressives, retour arrière, registry, livraison automatisée et procédures.
 
-```
-services/comptes/         POST /comptes, GET /comptes/:id
-services/publications/    POST /publications (appelle comptes, publie un
-                          événement), GET /fil (cache Redis 30 s)
-services/worker-medias/   consomme les événements, écrit une trace par
-                          publication (traitement volontairement lent : 1,5 s)
-```
-
-Les quatre démonstrations exigées par le cahier des charges sont déjà dans
-le code : route de santé, flux entre services, écriture persistante,
-traitement asynchrone. À vous de les faire tourner **en cluster**.
+| Document | Contenu |
+|---|---|
+| **README.md** (ce fichier) | Architecture, choix, flux, hypothèses et limites |
+| [PROCEDURES.md](PROCEDURES.md) | Les cinq procédures d'exploitation (10 lignes max chacune) |
+| [docs/PREUVES.md](docs/PREUVES.md) | Les dix scénarios de vérification, joués, avec leurs sorties |
 
 ---
 
-## Vérifier en 5 minutes que tout marche, hors Swarm
+## Démarrage depuis zéro
+
+Prérequis sur le poste : Windows + Git Bash (ou Linux), VirtualBox 7.2, Vagrant 2.4,
+Docker Desktop, `make`. Environ 8 Go de RAM libres. Toutes les commandes se lancent
+**depuis le poste, à la racine du dépôt**.
 
 ```bash
-make dev
-curl -X POST localhost:3001/comptes -H 'content-type: application/json' -d '{"pseudo":"moi"}'
-curl -X POST localhost:3002/publications -H 'content-type: application/json' -d '{"auteur_id":1,"titre":"salut"}'
-curl localhost:3002/fil
-docker compose -f compose.dev.yml logs worker-medias
+make cluster                 # 3 VMs + Docker + Swarm + labels        (~15 min)
+make registry                # registry hors cluster + logins         (~1 min)
+make secrets                 # secrets générés hors Git → Swarm
+make edge                    # point d'entrée Traefik
+make admin                   # Portainer (outil d'administration)
+make pipeline VERSION=v1.0.0 # build, scan, tags vX.Y.Z + sha, push    (~2 min)
+make deploy TAG=v1.0.0       # déploiement Nebula                     (~4 min)
+make smoke                   # vérification de bout en bout
 ```
 
-Vous devez voir le worker écrire un objet. Le worker écrit un fichier de trace par publication, dans son volume.
-Interface RabbitMQ : `http://localhost:15672` (nebula / nebula12345).
+Accès depuis le poste (sans modifier le fichier hosts, qui demanderait les droits admin) :
+`curl --resolve nebula.local:80:192.168.56.120 http://nebula.local/api/fil`.
+Pour un navigateur, ajouter `192.168.56.120 nebula.local admin.nebula.local traefik.nebula.local`
+au fichier hosts.
 
-**Ce n'est pas le livrable.** C'est juste la preuve que le code n'est pas en
-cause quand quelque chose cassera en cluster.
+`make` seul affiche toutes les commandes.
 
 ---
 
-## Commandes
+## Architecture
 
-```bash
-make dev        # local, hors Swarm
-make build      # construit et pousse les 3 images
-make edge       # deploie Traefik (fourni)
-make deploy     # deploie VOTRE stack
-make smoke      # verifie la chaine complete
+```mermaid
+flowchart LR
+  client([Poste / client]) -- ":80 seul port publié" --> T
+
+  subgraph cluster[Cluster Swarm : 3 VMs VirtualBox]
+    subgraph edge_public[réseau edge_public]
+      T[edge : Traefik<br/>1 par nœud, mode global]
+      C[comptes ×3]
+      P[publications ×3]
+      W[worker-medias ×2]
+      A[admin : Portainer]
+    end
+    subgraph interne[réseau interne : internal, jamais exposé]
+      DB[(db : PostgreSQL 18<br/>nebula-worker1)]
+      R[(cache : Redis 7.4)]
+      B[(bus : RabbitMQ 4.3<br/>nebula-worker2)]
+    end
+    SP[socket-proxy<br/>API Docker lecture seule<br/>manager]
+  end
+
+  REG[(registry:3<br/>sur le poste, HORS cluster)]
+
+  T -- "/api/comptes" --> C
+  T -- "/api/publications, /api/fil" --> P
+  T -. "lit les labels" .-> SP
+  P -- "vérifie l'auteur" --> C
+  C --> DB
+  P --> DB
+  P -- "fil (30 s)" --> R
+  P -- "événement" --> B
+  B -- "consomme" --> W
+  B -. "rejets → publications.erreurs" .-> B
+  REG -. "pull (registry.local:5000)" .-> cluster
 ```
 
-Ajoutez sur votre poste : `<IP_NŒUD>  nebula.local`
+| Service | Image | Rôle | Réseaux | Placement | Instances | Mise à jour |
+|---|---|---|---|---|---|---|
+| **edge** | traefik:v3.6.25 | Point d'entrée HTTP | edge_public | global (1 par nœud) | 3 | stop-first (port en mode host) |
+| **comptes** | nebula-comptes | Comptes | interne + edge_public | `node.labels.db != true` | 3 | start-first, rollback auto |
+| **publications** | nebula-publications | Publications, fil | interne + edge_public | `node.labels.db != true` | 3 | start-first, rollback auto |
+| **worker-medias** | nebula-worker-medias | Traitement asynchrone | interne + edge_public¹ | `node.labels.db != true` | 2 | start-first, rollback auto |
+| **db** | postgres:18-alpine | Données durables | interne | `node.labels.db == true` | 1 | stop-first |
+| **cache** | redis:7.4-alpine | Cache du fil | interne | `node.role == worker` | 1 | stop-first |
+| **bus** | rabbitmq:4.3-management-alpine | File d'événements | interne | `node.labels.bus == true` | 1 | stop-first |
+
+¹ uniquement pour exposer `/svc/worker-medias/health` (preuve de répartition) ; aucune route métier.
+
+Hors des sept services imposés : `socket-proxy` (stack edge) et `portainer` + `agent` (stack admin).
+
+### Flux
+
+1. `POST /api/publications` → Traefik → **publications** → `GET /comptes/{id}` sur **comptes** (vérification de l'auteur) → insertion dans **db** → événement JSON `{publication_id, auteur_id, horodatage}` dans la file durable `publications` du **bus** → réponse 201 immédiate.
+2. **worker-medias** consomme la file (`prefetch(1)` : une tâche à la fois et par instance), écrit `publication-<id>.json` dans son volume, puis acquitte. Un message en échec part dans **`publications.erreurs`** (dead-letter), au lieu de disparaître.
+3. `GET /api/fil` → **publications** → **cache** (30 s) ou **db**. Une écriture invalide le cache.
+
+### Conventions (ce qui rend un 8ᵉ service ajoutable en dix minutes)
+
+| Objet | Convention |
+|---|---|
+| Image | `${REGISTRY}/nebula-<service>:<vX.Y.Z \| sha-<commit>>`, jamais `latest` |
+| Réseaux | `interne` (données) et `edge_public` (routé par Traefik) |
+| Secrets | `nebula_<usage>_v<N>`, montés sous `/run/secrets/<usage>` |
+| Routage | `/api/<route du contrat>` et `/svc/<service>/…`, déclarés dans les **labels du service** |
+| Middlewares partagés | `api-strip@swarm`, `svc-strip@swarm`, `retry@swarm`, `admin@swarm` (définis une fois sur Traefik) |
+| Politiques | blocs YAML `x-deploy-sans-etat` / `x-deploy-avec-etat` réutilisés par chaque service |
+
+Ajouter un service : `make service NOM=x IMAGE=img:tag PORT=80`, puis `make deploy TAG=<version>`.
+Le service est créé dans **son propre fichier** (`swarm/services/x.yml`), à partir de
+[swarm/modele-service.yml.tpl](swarm/modele-service.yml.tpl) ; ni la stack principale ni
+l'edge ne sont modifiés (preuve : scénario 10, 3 min 58).
 
 ---
 
-## Les ressources sont comptées
+## Choix et justifications
 
-Six services et trois machines virtuelles sur un seul poste. Déclarez des
-limites, sinon le noyau tue des conteneurs au hasard et vous chercherez une
-cause applicative qui n'existe pas.
+### Topologie : 1 manager + 2 workers
 
-```yaml
-deploy:
-  resources:
-    limits: { memory: 256M }
+Le quorum Raft exige une majorité de managers : 3 managers tolèrent la perte d'un seul,
+1 manager n'en tolère aucune. Le choix est **1 manager** pour trois raisons :
+
+- les trois VMs tournent sur **un seul poste**. Trois managers n'apporteraient aucune vraie
+  tolérance aux pannes (même alimentation, même hyperviseur), mais tripleraient la
+  consommation du plan de contrôle ;
+- la perte du manager n'arrête pas le service : les tâches continuent de tourner et de
+  servir ; seul l'ordonnancement s'arrête (mesuré lors du TP ArenaStack, même topologie :
+  82 requêtes sur 82 servies pendant l'arrêt du manager) ;
+- l'arrêt et le redémarrage complets restent simples : un seul magasin Raft, sans risque
+  de perte de quorum si les machines reviennent dans le désordre.
+
+En production, sur des machines séparées : **3 managers** (jamais 2, jamais 1).
+
+### Placement
+
+| Nœud | IP | Label | Porte |
+|---|---|---|---|
+| nebula-manager | 192.168.56.120 | — | manager, socket-proxy, Portainer, sans-état |
+| nebula-worker1 | 192.168.56.121 | `db=true` | **base** (volume local), cache |
+| nebula-worker2 | 192.168.56.122 | `bus=true` | **bus** (volume local), sans-état |
+
+Les volumes Swarm sont **locaux au nœud** : la base et le bus sont épinglés sur le nœud
+de leur volume, sinon une tâche replanifiée ailleurs repartirait sur un volume vide.
+Les services sans état évitent le nœud de la base (scénario 5).
+
+### Réseaux et exposition
+
+- **Un seul port publié sur tout le cluster : 80**, par Traefik, en **mode host** sur chaque
+  nœud. Le mode host conserve l'IP du client (le mode ingress la remplace par une IP
+  interne), ce qui permet de restreindre l'administration par adresse source.
+- `interne` est un overlay **`internal: true`** : db, cache et bus n'y sont **que** sur ce
+  réseau et n'ont aucune route vers l'extérieur.
+- Traefik n'a pas accès au socket Docker : il lit l'état du cluster par un
+  **socket-proxy en lecture seule** (`POST=0`), sur un réseau overlay interne dédié.
+  C'est ce qui lui permet de tourner sur chaque nœud (montée en charge horizontale) et non
+  uniquement sur le manager.
+
+### Sécurité
+
+- **Secrets Swarm** pour tous les identifiants : base, bus, cache, Portainer et fichier
+  htpasswd de Traefik. Les valeurs sont générées par `scripts/secrets.sh` dans `.secrets/`
+  (ignoré par Git), puis chiffrées dans le Raft. **Aucune** valeur n'apparaît dans un
+  fichier versionné, dans `docker service inspect` ou dans l'historique Git.
+- Les URL qui contiennent un mot de passe (`AMQP_URL`, `REDIS_URL`) sont **construites au
+  démarrage** à partir des fichiers de secrets, et non écrites dans `environment`. Redis
+  reçoit sa configuration par l'entrée standard (aucun mot de passe sur la ligne de commande).
+- **Administration** (tableau de bord Traefik, Portainer) : aucun port dédié, accès par
+  Traefik, **restreint au réseau du lab** (`ipallowlist`, réponse 403 sinon) et **protégé par
+  mot de passe** (secrets).
+- Images applicatives **non-root** (`USER node`), images d'infrastructure épinglées.
+- Registry authentifié (htpasswd bcrypt) ; identifiants dans `.secrets/`.
+
+### Registry hors cluster
+
+`registry:3` tourne sur le **poste**, hors Swarm ([registry/compose.yaml](registry/compose.yaml)).
+Pour redémarrer le cluster, il faut tirer les images ; un registry hébergé dans le cluster
+créerait une dépendance circulaire. Le poste pousse sur `localhost:5000` ; les nœuds tirent
+sur `registry.local:5000` (= 192.168.56.1), qui désigne le même dépôt. Le manager transmet
+ses identifiants aux workers (`--with-registry-auth`).
+
+### Livraison
+
+```
+make pipeline VERSION=vX.Y.Z           make deploy TAG=vX.Y.Z | sha-xxxxxxx
+┌────────────────────────────────┐     ┌──────────────────────────────────────┐
+│ arbre Git propre exigé         │     │ image publiée ? (sinon refus)        │
+│ tag déjà publié ? → refus      │ ──► │ docker stack deploy --prune          │
+│ build (version + commit)       │     │   --with-registry-auth --detach=false│
+│ Trivy : CRITICAL → refus       │     │ attend la convergence, affiche l'état│
+│ push vX.Y.Z + sha-<commit>     │     └──────────────────────────────────────┘
+└────────────────────────────────┘      déclenché à la main, jamais à chaque commit
 ```
 
-Trois réplicas suffisent partout pour démontrer la répartition.
+- Le **pipeline produit l'artefact**, le **déploiement ne reconstruit jamais**. Les digests
+  déployés sont identiques à ceux publiés (scénario 3, `make etat`).
+- **Tags immuables** : republier une version existante est refusé (preuve :
+  [docs/preuves/s8-immutabilite-des-tags.txt](docs/preuves/s8-immutabilite-des-tags.txt)).
+- **Analyse de vulnérabilités bloquante** (Trivy, CRITICAL corrigeables) avant tout push.
+- Le poste joue le rôle de runner. [.github/workflows/livraison.yml](.github/workflows/livraison.yml)
+  décrit le même flux pour un runner auto-hébergé : pipeline sur tag, déploiement
+  déclenché manuellement (`workflow_dispatch`).
+
+### Traçabilité
+
+`make etat` répond en une commande : quels services, sur quelles machines, combien
+d'instances, quelle version (tag) et quel digest exact. La version est aussi lisible dans
+`/health` (`"version":"v1.2.0"`) et le commit exact dans les labels OCI de l'image
+(`org.opencontainers.image.revision`).
+
+### Mises à jour et retour arrière
+
+Services sans état : `parallelism: 1`, `order: start-first` (la nouvelle tâche doit être
+*healthy* avant l'arrêt de l'ancienne), `failure_action: rollback`, `monitor: 30s`.
+Traefik rejoue une requête sur une autre instance en cas d'erreur réseau (`retry`).
+Résultats mesurés : **603 réponses OK sur 604** pendant une mise à jour sous charge
+(scénario 7) ; **rollback automatique en 45 s, 0 erreur sur 616 requêtes** avec une version
+défectueuse (scénario 8).
+
+Services avec état : `order: stop-first`, car deux PostgreSQL sur le même volume
+corrompraient les données.
+
+---
+
+## Hypothèses et limites assumées
+
+| Limite | Conséquence | Pour aller plus loin |
+|---|---|---|
+| **VirtualBox sous Hyper-V** (Docker Desktop/WSL2 actif) : mode NEM, plus lent et instable | Démarrage de VM lent (~4 min) ; une VM s'est **figée** pendant les essais (incident documenté, retour automatique en 205 s après reset) | Désactiver Hyper-V pour les soutenances, ou des VMs sur un vrai hyperviseur |
+| Une seule instance de **base** et de **bus**, sur volume local | Perte du nœud = service dégradé jusqu'à son retour (hors périmètre : HA du plan de données) | Réplication PostgreSQL, quorum queues RabbitMQ sur 3 nœuds |
+| `publications` n'écoute qu'**après** s'être connecté au bus | Bus absent = publications indisponible, **lecture comprise** | Démarrer sans le bus et publier quand il revient (évolution applicative) |
+| Registry en **HTTP** (authentifié, non chiffré), `insecure-registries` sur les nœuds | Identifiants du registry non chiffrés sur le réseau host-only | Variante TLS avec une CA déposée sur chaque nœud |
+| Un seul manager | Pas d'ordonnancement si le manager tombe (les tâches continuent) | 3 managers sur machines séparées |
+| Traefik en mode host + `stop-first` | Pendant une mise à jour de l'edge, coupure de quelques secondes **sur un nœud à la fois** | Répartiteur externe devant les nœuds |
+| Résolution `nebula.local` | Pas de DNS : `curl --resolve`, ou entrée dans le fichier hosts | DNS interne |
+
+## Écarts assumés par rapport au starter
+
+| Fichier fourni | Problème constaté | Correction |
+|---|---|---|
+| `stack.edge.yml` | `traefik:v3.3` parle l'API Docker 1.24, refusée par **Engine 29** (« client version 1.24 is too old ») → aucune route, 404 partout | `traefik:v3.6.25` |
+| `stack.edge.yml` | **2 ports publiés** (80 et 8088) et tableau de bord sans authentification (`--api.insecure`) | Un seul port ; tableau de bord derrière mot de passe + restriction réseau |
+| `worker-medias/Dockerfile` | Volume `/data` créé en root, worker en utilisateur `node` → `EACCES`, message **rejeté et perdu** | `/data` créé dans l'image et attribué à `node` |
+| `publications`, `worker-medias` (code) | Après un redémarrage du bus : 500 en boucle (« Channel closed ») ou consommation arrêtée, alors que `/health` reste à 200 | 2 lignes : arrêt sur perte de connexion, Swarm relance une tâche neuve |
+| Dockerfiles | Version seulement dans le tag | Labels OCI `version` et `revision` (commit) |
+
+## Pièges rencontrés (et à connaître en exploitation)
+
+- **`grep -q active`** reconnaît aussi `inactive` : un script d'adhésion croyait le nœud déjà dans le Swarm. Utiliser `grep -qx`.
+- **Deux cartes réseau par VM** (NAT en 10.0.2.15 partout) : sans `--advertise-addr`, l'overlay ne passe pas.
+- **Dérive d'horloge** sous Hyper-V : un worker avait 3 h 11 de retard malgré timesyncd. Le provisionnement installe chrony avec `makestep 1 -1`.
+- **RabbitMQ** : `rabbitmq-diagnostics` comme sonde lance une VM Erlang à chaque appel. Sur ces VMs, le broker était tué avant la fin de son démarrage (~3 min), d'où un redémarrage en boucle. Sonde `nc -z 5672` et `start_period: 240s`.
+- **RabbitMQ** range ses données sous `rabbit@<hostname>` : `hostname: nebula-bus` fixe, sinon chaque nouvelle tâche repart sur un répertoire vide.
+- **Le `command:` de la stack remplace le `CMD` de l'image** : une modification du CMD dans un Dockerfile n'a aucun effet ici.
+- **Supprimer le volume de la base** exige de supprimer d'abord ses anciens conteneurs (gardés dans l'historique des tâches), sinon `docker volume rm` échoue.
+- Sous Git Bash, `openssl` termine par CRLF : un `\r` dans un mot de passe fait échouer `docker login` alors que `curl` passe.
+
+---
+
+## Arborescence
+
+```
+Vagrantfile, infra/          les 3 VMs et leur provisionnement
+registry/                    registry hors cluster (compose)
+swarm/stack.nebula.yml       LA stack : 6 services + réseaux, volumes, secrets, configs
+swarm/stack.edge.yml         point d'entrée (Traefik + socket-proxy)
+swarm/stack.admin.yml        Portainer
+swarm/bus/entrypoint.sh      démarrage du bus (secret, file d'erreurs)
+swarm/modele-service.yml.tpl modèle d'un service ajouté (scénario 10)
+swarm/services/              services ajoutés (un fichier chacun)
+scripts/                     cluster, registry, secrets, pipeline, déploiement,
+                             état, sauvegarde/restauration, smoke, charge
+services/                    code de référence (comptes, publications, worker-medias)
+docs/preuves/                sorties brutes des scénarios
+.secrets/ backups/ logs/     HORS Git (.gitignore)
+```

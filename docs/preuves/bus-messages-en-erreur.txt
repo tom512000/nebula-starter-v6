@@ -1,0 +1,29 @@
+### Bus - visibilite des messages en erreur  (2026-10-05 23:01:12)
+On publie dans la file 'publications' un message qui n'est pas du JSON.
+Le worker echoue (JSON.parse), rejette sans remise en file (nack requeue=false) ;
+la policy publications-dlx le route vers publications.erreurs au lieu de le perdre.
+
+== policy en place :
+vhost	name	pattern	apply-to	definition	priority
+/	publications-dlx	^publications$	queues	{"dead-letter-exchange":"","dead-letter-routing-key":"publications.erreurs"}	0
+
+== avant :
+name	messages
+publications.erreurs	0
+publications	0
+
+== message invalide publie ; 5 s plus tard :
+name	messages
+publications.erreurs	1
+publications	0
+
+== contenu de la file d erreurs (lu sans le retirer) :
+╭───────────────┬─────────────┬──────────┬──────────────────────┬───────────────┬──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┬───────────────────────┬──────────────────╮
+│ payload_bytes │ redelivered │ exchange │ routing_key          │ message_count │ properties                                                                                                                                                                                                                                                                                                                                       │ payload               │ payload_encoding │
+├───────────────┼─────────────┼──────────┼──────────────────────┼───────────────┼──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┼───────────────────────┼──────────────────┤
+│ 21            │ false       │          │ publications.erreurs │ 0             │ headers: {"x-death":[{"count":1,"exchange":"","queue":"publications","reason":"rejected","routing-keys":["publications"],"time":1791234100}],"x-first-death-exchange":"","x-first-death-queue":"publications","x-first-death-reason":"rejected","x-last-death-exchange":"","x-last-death-queue":"publications","x-last-death-reason":"rejected"} │ ceci-nest-pas-du-json │ string           │
+│               │             │          │                      │               │                                                                                                                                                                                                                                                                                                                                                  │                       │                  │
+╰───────────────┴─────────────┴──────────┴──────────────────────┴───────────────┴──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┴───────────────────────┴──────────────────╯
+
+== cote worker (le rejet) :
+nebula_worker-medias.1.u801u7x4f097@nebula-manager    | [worker] Unexpected token 'c', "ceci-nest-"... is not valid JSON

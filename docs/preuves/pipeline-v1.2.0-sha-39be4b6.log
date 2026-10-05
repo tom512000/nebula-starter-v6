@@ -1,0 +1,20 @@
+== pipeline v1.2.0 / commit 39be4b67d1bd7906ca8e3a52d626e80edf8f0f47 / 2026-10-05T20:45:04+02:00
+== 1. immutabilite : v1.2.0 ne doit pas deja exister
+   nebula-comptes:v1.2.0 libre
+   nebula-publications:v1.2.0 libre
+   nebula-worker-medias:v1.2.0 libre
+== 2. construction
+   localhost:5000/nebula-comptes:v1.2.0  +  sha-39be4b6
+   localhost:5000/nebula-publications:v1.2.0  +  sha-39be4b6
+   localhost:5000/nebula-worker-medias:v1.2.0  +  sha-39be4b6
+== 3. analyse de vulnerabilites (bloquante : CRITICAL corrigeables)
+   nebula-comptes : aucune CRITICAL corrigeable
+   nebula-publications : aucune CRITICAL corrigeable
+   nebula-worker-medias : aucune CRITICAL corrigeable
+== 4. publication
+   nebula-comptes         sha256:be7499c3604c1d0072677ca63bf86830bb97880e9e9d7ba5256109f25ab98cad
+   nebula-publications    sha256:bfc61e74466186d33b04a8592b60bc1da05fa8bf415baa2bac962a6a7eba830c
+   nebula-worker-medias   sha256:7cab4ae4a7729684088ea49d9a9e452b41283d5cf43ce77b087b3ae544e021ad
+== termine. Deploiement (etape distincte, declenchee a la main) :
+   make deploy TAG=v1.2.0      ou      make deploy TAG=sha-39be4b6
+   journal : logs/pipeline-v1.2.0-sha-39be4b6.log
