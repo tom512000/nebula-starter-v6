@@ -96,11 +96,11 @@ services:
         - traefik.http.services.comptes.loadbalancer.healthcheck.interval=10s
         # Contrat : /api/comptes, /api/comptes/{id}
         - traefik.http.routers.comptes.rule=Host(`nebula.local`) && PathPrefix(`/api/comptes`)
-        - traefik.http.routers.comptes.middlewares=api-strip@swarm
+        - traefik.http.routers.comptes.middlewares=retry@swarm,api-strip@swarm
         - traefik.http.routers.comptes.service=comptes
         # Convention d'exploitation : /svc/comptes/health
         - traefik.http.routers.comptes-svc.rule=Host(`nebula.local`) && PathPrefix(`/svc/comptes`)
-        - traefik.http.routers.comptes-svc.middlewares=svc-strip@swarm
+        - traefik.http.routers.comptes-svc.middlewares=retry@swarm,svc-strip@swarm
         - traefik.http.routers.comptes-svc.service=comptes
 
   publications:
@@ -132,10 +132,10 @@ services:
         # Contrat : /api/publications, /api/fil ; /api/health sert la preuve
         # de repartition du smoke test.
         - traefik.http.routers.publications.rule=Host(`nebula.local`) && (PathPrefix(`/api/publications`) || Path(`/api/fil`) || Path(`/api/health`))
-        - traefik.http.routers.publications.middlewares=api-strip@swarm
+        - traefik.http.routers.publications.middlewares=retry@swarm,api-strip@swarm
         - traefik.http.routers.publications.service=publications
         - traefik.http.routers.publications-svc.rule=Host(`nebula.local`) && PathPrefix(`/svc/publications`)
-        - traefik.http.routers.publications-svc.middlewares=svc-strip@swarm
+        - traefik.http.routers.publications-svc.middlewares=retry@swarm,svc-strip@swarm
         - traefik.http.routers.publications-svc.service=publications
 
   worker-medias:
@@ -163,7 +163,7 @@ services:
         - traefik.enable=true
         - traefik.http.services.worker-medias.loadbalancer.server.port=3000
         - traefik.http.routers.worker-medias-svc.rule=Host(`nebula.local`) && PathPrefix(`/svc/worker-medias`)
-        - traefik.http.routers.worker-medias-svc.middlewares=svc-strip@swarm
+        - traefik.http.routers.worker-medias-svc.middlewares=retry@swarm,svc-strip@swarm
         - traefik.http.routers.worker-medias-svc.service=worker-medias
 
   # =========================================================================

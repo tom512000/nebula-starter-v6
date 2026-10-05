@@ -63,7 +63,7 @@ services:
       - --providers.swarm.exposedByDefault=false
       # Les services sont sur plusieurs reseaux : Traefik passe par celui-ci.
       - --providers.swarm.network=edge_public
-      - --providers.swarm.refreshSeconds=10
+      - --providers.swarm.refreshSeconds=5
       - --entryPoints.web.address=:80
       - --api.dashboard=true          # servi par un routeur protege, pas en "insecure"
       - --ping=true                   # sonde de sante (point d'entree interne 8080)
@@ -104,6 +104,11 @@ services:
         # --- middlewares partages ------------------------------------------
         - traefik.http.middlewares.api-strip.stripprefix.prefixes=/api
         - traefik.http.middlewares.svc-strip.stripprefixregex.regex=^/svc/[a-z0-9-]+
+        # Pendant une mise a jour, Traefik peut viser une tache en cours
+        # d'arret (sa liste est rafraichie toutes les N s). Sur erreur reseau,
+        # la requete est rejouee vers une autre instance : pas de 502 visible.
+        - traefik.http.middlewares.retry.retry.attempts=3
+        - traefik.http.middlewares.retry.retry.initialinterval=100ms
         # Administration : reseau du lab uniquement, puis mot de passe.
         # Le fichier htpasswd est un SECRET Swarm (aucun hachage dans Git).
         - traefik.http.middlewares.admin-ip.ipallowlist.sourcerange=192.168.56.0/24,127.0.0.1/32

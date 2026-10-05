@@ -19,7 +19,7 @@ SUR_MANAGER = vagrant ssh nebula-manager -c 'cd /vagrant && $(1)' 2>/dev/null | 
 .DEFAULT_GOAL := help
 .PHONY: help dev dev-down cluster cluster-stop cluster-start cluster-detruire noeuds \
         registry secrets edge admin pipeline deploy etat logs smoke scale rollback \
-        backup restore service retirer
+        backup restore service retirer charge
 
 help: ## Affiche cette aide
 	@grep -hE '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[1m%-16s\033[0m %s\n",$$1,$$2}'
@@ -85,3 +85,5 @@ service: ## Ajoute un service. NOM=x IMAGE=img:tag PORT=80 (puis make deploy)
 	bash scripts/ajouter-service.sh $(NOM) '$(IMAGE)' $(PORT)
 retirer: ## Retire la stack applicative (volumes conserves)
 	$(call SUR_MANAGER,docker stack rm nebula)
+charge: ## Charge continue + bilan (codes HTTP, versions). D=120 secondes
+	bash scripts/charge.sh $(or $(D),60)

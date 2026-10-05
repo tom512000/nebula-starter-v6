@@ -11,7 +11,7 @@ IP=${NODE_IP:-192.168.56.120}
 B="http://$H"
 C=(curl -fsS --max-time 5 --resolve "$H:80:$IP")
 ok=0
-t() { printf '  %-46s' "$1"; shift; if "$@" >/dev/null 2>&1; then echo OK; else echo ECHEC; ok=1; fi; }
+t() { printf '  %-52s' "$1"; shift; if "$@" >/dev/null 2>&1; then echo OK; else echo ECHEC; ok=1; fi; }
 host() { { "${C[@]}" "$1"; echo; } | sed -n 's/.*"host":"\([^"]*\)".*/\1/p'; }
 
 echo "== chaine applicative sur $B (via le noeud $IP)"
@@ -31,8 +31,9 @@ internes_fermes() { ferme 5432 && ferme 5672 && ferme 6379 && ferme 15672; }
 t "db, bus et cache NON joignables de l'exterieur" internes_fermes
 
 echo
-echo "== cache (la 2e lecture doit venir du cache)"
-for _ in 1 2; do "${C[@]}" "$B/api/fil" | sed -n 's/.*"source":"\([^"]*\)".*/  source : \1/p'; done
+echo "== cache (une ecriture invalide le cache : lecture 1 = db, lecture 2 = cache)"
+"${C[@]}" -X POST "$B/api/publications" -H 'content-type: application/json' -d "{\"auteur_id\":$ID,\"titre\":\"cache\"}" >/dev/null
+for i in 1 2; do printf '  lecture %s : ' "$i"; { "${C[@]}" "$B/api/fil"; echo; } | sed -n 's/.*"source":"\([^"]*\)".*/\1/p'; done
 
 echo
 echo "== repartition (10 appels par service, le hostname doit varier)"

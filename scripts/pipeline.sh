@@ -55,10 +55,11 @@ done
 if [ "${SCAN:-1}" = 1 ]; then
   echo "== 3. analyse de vulnerabilites (bloquante : CRITICAL corrigeables)"
   for s in "${SERVICES[@]}"; do
-    docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v nebula-trivy-cache:/root/.cache \
+    # Le rapport n'est affiche qu'en cas d'echec : sinon il noie le journal.
+    rapport=$(docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v nebula-trivy-cache:/root/.cache \
       "$TRIVY" image --quiet --no-progress --scanners vuln --severity CRITICAL --ignore-unfixed \
-      --exit-code 1 --format table "$REG/nebula-$s:$VERSION" \
-      || die "vulnerabilite CRITICAL dans nebula-$s : publication refusee"
+      --exit-code 1 --format table "$REG/nebula-$s:$VERSION" 2>&1) \
+      || { echo "$rapport"; die "vulnerabilite CRITICAL dans nebula-$s : publication refusee"; }
     echo "   nebula-$s : aucune CRITICAL corrigeable"
   done
 else

@@ -31,5 +31,5 @@ services:
       labels:
         - traefik.enable=true
         - traefik.http.routers.__NOM__.rule=Host(`nebula.local`) && PathPrefix(`/svc/__NOM__`)
-        - traefik.http.routers.__NOM__.middlewares=svc-strip@swarm
+        - traefik.http.routers.__NOM__.middlewares=retry@swarm,svc-strip@swarm
         - traefik.http.services.__NOM__.loadbalancer.server.port=__PORT__
