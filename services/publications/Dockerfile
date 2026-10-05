@@ -9,6 +9,12 @@ WORKDIR /app
 ENV NODE_ENV=production PORT=3000
 ARG APP_VERSION=dev
 ENV APP_VERSION=$APP_VERSION
+# Tracabilite : la version ET le commit exact sont lisibles sur l image
+# (docker image inspect / docker service inspect), pas seulement dans le tag.
+ARG VCS_REF=inconnu
+LABEL org.opencontainers.image.title="nebula-publications" \
+      org.opencontainers.image.version="$APP_VERSION" \
+      org.opencontainers.image.revision="$VCS_REF"
 COPY --from=deps /app/node_modules ./node_modules
 COPY src ./src
 USER node

@@ -9,8 +9,19 @@ WORKDIR /app
 ENV NODE_ENV=production PORT=3000
 ARG APP_VERSION=dev
 ENV APP_VERSION=$APP_VERSION
+# Tracabilite : la version ET le commit exact sont lisibles sur l image
+# (docker image inspect / docker service inspect), pas seulement dans le tag.
+ARG VCS_REF=inconnu
+LABEL org.opencontainers.image.title="nebula-worker-medias" \
+      org.opencontainers.image.version="$APP_VERSION" \
+      org.opencontainers.image.revision="$VCS_REF"
 COPY --from=deps /app/node_modules ./node_modules
 COPY src ./src
+# Le volume de traces est monte sur /data. S il n existe pas dans l image,
+# Docker le cree en root et le worker (utilisateur node) ne peut pas y
+# ecrire : EACCES, puis message rejete et perdu. Cree ici, le volume
+# herite de ce proprietaire a sa premiere utilisation.
+RUN mkdir -p /data && chown node:node /data
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=10s --timeout=3s --start-period=40s --retries=3 \
