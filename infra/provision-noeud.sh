@@ -15,6 +15,20 @@ if ! command -v docker >/dev/null; then
 fi
 usermod -aG docker vagrant
 
+# Horloge : sous Hyper-V (mode NEM), VirtualBox "abandonne le rattrapage"
+# apres une pause ou une charge, et la VM prend des HEURES de retard (constate :
+# 3 h 11 sur un worker) sans que timesyncd ne corrige. Un Swarm s'appuie sur
+# des certificats mTLS et horodate ses taches : chrony avec "makestep 1 -1"
+# remet l'heure d'un coup des que l'ecart depasse 1 s, a tout moment.
+if ! command -v chronyd >/dev/null; then
+  apt-get install -y -qq chrony >/dev/null
+fi
+grep -q '^makestep 1 -1' /etc/chrony/chrony.conf || {
+  sed -i 's/^makestep.*/makestep 1 -1/' /etc/chrony/chrony.conf
+  grep -q '^makestep' /etc/chrony/chrony.conf || echo 'makestep 1 -1' >> /etc/chrony/chrony.conf
+}
+systemctl restart chrony
+
 # Le registry vit sur le poste hote, hors cluster.
 grep -q ' registry.local$' /etc/hosts || echo "${REGISTRY_IP}  registry.local" >> /etc/hosts
 

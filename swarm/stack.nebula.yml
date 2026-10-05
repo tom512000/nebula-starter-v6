@@ -246,12 +246,18 @@ services:
     entrypoint: ["sh", "/usr/local/bin/nebula-bus"]
     volumes:
       - bus_data:/var/lib/rabbitmq
+    # Sonde LEGERE : le port AMQP accepte-t-il les connexions ? Il n'ouvre
+    # qu'une fois le broker pret. rabbitmq-diagnostics lance une VM Erlang
+    # complete a chaque sonde : sur ces VMs, plusieurs secondes de CPU, et un
+    # broker qui met ~3 min a demarrer etait declare malade puis tue juste
+    # avant d'etre pret -> redemarrage en boucle (constate, charge 10 sur
+    # le noeud). start_period couvre le pire demarrage observe.
     healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 60s
+      test: ["CMD", "nc", "-z", "127.0.0.1", "5672"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 240s
     stop_grace_period: 60s
     networks: [interne]
     deploy:
