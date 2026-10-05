@@ -212,7 +212,7 @@ d'instances, quelle version (tag) et quel digest exact. La version est aussi lis
 Services sans état : `parallelism: 1`, `order: start-first` (la nouvelle tâche doit être
 *healthy* avant l'arrêt de l'ancienne), `failure_action: rollback`, `monitor: 30s`.
 Traefik rejoue une requête sur une autre instance en cas d'erreur réseau (`retry`).
-Résultats mesurés : **603 réponses OK sur 604** pendant une mise à jour sous charge
+Résultats mesurés : **839 réponses OK sur 840** pendant une mise à jour sous charge
 (scénario 7) ; **rollback automatique en 45 s, 0 erreur sur 616 requêtes** avec une version
 défectueuse (scénario 8).
 
@@ -248,6 +248,7 @@ corrompraient les données.
 - **`grep -q active`** reconnaît aussi `inactive` : un script d'adhésion croyait le nœud déjà dans le Swarm. Utiliser `grep -qx`.
 - **Deux cartes réseau par VM** (NAT en 10.0.2.15 partout) : sans `--advertise-addr`, l'overlay ne passe pas.
 - **Dérive d'horloge** sous Hyper-V : un worker avait 3 h 11 de retard malgré timesyncd. Le provisionnement installe chrony avec `makestep 1 -1`.
+- **Sondes de santé lourdes** : `traefik healthcheck` (timeout 3 s, 0,5 CPU) a expiré pendant une mise à jour sous charge, et Swarm a remplacé le Traefik du manager (6 échecs sur 840). Délai porté à 10 s, 1 CPU.
 - **RabbitMQ** : `rabbitmq-diagnostics` comme sonde lance une VM Erlang à chaque appel. Sur ces VMs, le broker était tué avant la fin de son démarrage (~3 min), d'où un redémarrage en boucle. Sonde `nc -z 5672` et `start_period: 240s`.
 - **RabbitMQ** range ses données sous `rabbit@<hostname>` : `hostname: nebula-bus` fixe, sinon chaque nouvelle tâche repart sur un répertoire vide.
 - **Le `command:` de la stack remplace le `CMD` de l'image** : une modification du CMD dans un Dockerfile n'a aucun effet ici.

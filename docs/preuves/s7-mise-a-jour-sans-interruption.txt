@@ -1,0 +1,32 @@
+### S7 - mise a jour sans interruption perceptible  (2026-10-05 23:34:19)
+Charge continue depuis le poste (scripts/charge.sh : lecture du fil, lecture de compte,
+/api/health pour la version servie, ecriture d'une publication), pendant v1.2.0 -> v1.4.0.
+
+debut de la mise a jour : 23:34:19
+$ make deploy TAG=v1.4.0
+Updating service nebula_comptes (id: kyhgv2wuoww8s34rnnfn30h6i)
+Updating service nebula_publications (id: za1q4k8rp4ri37q5xoz7zm1ur)
+Updating service nebula_worker-medias (id: 5yob34qxzsyk2x9fjy2e4i4rt)
+nebula_comptes         replicated   3/3        registry.local:5000/nebula-comptes:v1.4.0
+nebula_publications    replicated   3/3        registry.local:5000/nebula-publications:v1.4.0
+nebula_worker-medias   replicated   2/2        registry.local:5000/nebula-worker-medias:v1.4.0
+fin de la mise a jour : 23:36:46
+== bilan de charge (330 s via 192.168.56.120) : 840 requetes
+   codes HTTP :
+           1 000
+         420 200
+         209 201
+   versions servies (/api/health), dans l'ordre :
+          54 version=v1.2.0
+           1 version=v1.4.0
+           2 version=v1.2.0
+           1 version=v1.4.0
+           4 version=v1.2.0
+           3 version=v1.4.0
+           1 version=v1.2.0
+           2 version=v1.4.0
+           1 version=v1.2.0
+           1 version=v1.4.0
+           1 version=v1.2.0
+         139 version=v1.4.0
+   echecs : 1   (detail : logs/charge-s7.log)
