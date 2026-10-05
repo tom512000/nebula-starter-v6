@@ -1,0 +1,4 @@
+# Fins de ligne LF partout : les scripts et les fichiers de stack sont
+# executes dans des VMs Linux. Un CRLF casse bash (": command not found").
+* text=auto eol=lf
+*.png binary
