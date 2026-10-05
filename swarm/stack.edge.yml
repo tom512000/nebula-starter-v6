@@ -1,40 +1,134 @@
 # ===========================================================================
-# Point d'entree HTTP : FOURNI, fonctionnel, a ne pas modifier.
+# Point d'entree HTTP de Nebula : Traefik, UN SEUL port publie (80).
 #
-#   docker network create --driver overlay --attachable edge_public
-#   docker stack deploy -c swarm/stack.edge.yml edge
+#   make edge        (cree le reseau edge_public puis deploie cette stack)
 #
-# Un seul port ouvert sur tout le cluster. Chaque service declare son routage
-# dans SES labels : ajouter un service ne demande aucune modification ici.
-# C'est ce qui rend le scenario 8 (ajout d'un service en soutenance) tenable.
+# ECART ASSUME avec le fichier fourni (README, "Ecarts") : la version d'origine
+# publiait DEUX ports (80 et 8088) et un tableau de bord sans authentification
+# (--api.insecure). Le cahier des charges exige un seul port publie et un
+# outil d'administration protege par mot de passe et restreint.
+#
+# Architecture :
+#   socket-proxy  sur le manager : expose l'API Docker en LECTURE SEULE, sur
+#                 un reseau overlay prive. Traefik n'a plus besoin de tourner
+#                 sur un manager ni de monter le socket Docker.
+#   traefik       en mode GLOBAL : une instance par noeud, port 80 en mode
+#                 host. Chaque noeud repond, la montee en charge suit le
+#                 nombre de noeuds, et l'IP du client est conservee (le mode
+#                 ingress la remplace par une IP interne), ce qui permet de
+#                 restreindre l'administration par adresse source.
+#
+# Routage : chaque service declare SES routes dans ses labels. Ajouter un
+# service ne demande aucune modification de ce fichier (scenario 10).
+# Middlewares partages, utilisables par tous les services :
+#   api-strip@swarm   /api/xxx      -> /xxx
+#   svc-strip@swarm   /svc/<nom>/x  -> /x
+#   admin@swarm       restriction au reseau du lab + mot de passe
 # ===========================================================================
+
 services:
-  traefik:
-    image: traefik:v3.3
-    command:
-      - --providers.swarm=true
-      - --providers.swarm.endpoint=unix:///var/run/docker.sock
-      - --providers.swarm.exposedByDefault=false
-      - --providers.swarm.network=edge_public
-      - --providers.swarm.refreshSeconds=10
-      - --entryPoints.web.address=:80
-      - --api.dashboard=true
-      - --api.insecure=true          # TP uniquement : jamais en production
-      - --accesslog=true
-      - --metrics.prometheus=true
-    ports:
-      - { target: 80,   published: 80,   mode: ingress }
-      - { target: 8080, published: 8088, mode: ingress }   # tableau de bord
+
+  socket-proxy:
+    image: tecnativa/docker-socket-proxy:0.3.0
+    environment:
+      # Uniquement ce que le provider Swarm de Traefik lit. POST=0 (defaut) :
+      # aucune ecriture possible, meme si Traefik etait compromis.
+      SERVICES: 1
+      TASKS: 1
+      NETWORKS: 1
+      NODES: 1
+      VERSION: 1
+      PING: 1
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
-    networks: [public]
+    networks: [socket]
     deploy:
       replicas: 1
       placement:
-        constraints: [node.role == manager]   # le provider lit l'API du cluster
-      update_config: { order: start-first, failure_action: rollback }
+        constraints: [node.role == manager]   # l'API Swarm n'existe que la
+      restart_policy: { condition: any, delay: 5s }
+      resources:
+        limits: { cpus: "0.25", memory: 32M }
+
+  traefik:
+    # v3.3 (version fournie) est INCOMPATIBLE avec Docker Engine 29 : son client
+    # Docker parle l'API 1.24, refusee par le daemon ("client version 1.24 is
+    # too old. Minimum supported API version is 1.40") -> aucune route, 404
+    # partout. Corrige a partir de la 3.6.1 ; version exacte epinglee.
+    image: traefik:v3.6.25
+    command:
+      - --providers.swarm=true
+      - --providers.swarm.endpoint=tcp://socket-proxy:2375
+      # Rien n'est expose sans traefik.enable=true sur le service.
+      - --providers.swarm.exposedByDefault=false
+      # Les services sont sur plusieurs reseaux : Traefik passe par celui-ci.
+      - --providers.swarm.network=edge_public
+      - --providers.swarm.refreshSeconds=10
+      - --entryPoints.web.address=:80
+      - --api.dashboard=true          # servi par un routeur protege, pas en "insecure"
+      - --ping=true                   # sonde de sante (point d'entree interne 8080)
+      - --accesslog=true
+      - --log.level=INFO
+      - --metrics.prometheus=true     # sur le point d'entree interne, non publie
+    healthcheck:
+      test: ["CMD", "traefik", "healthcheck", "--ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+    ports:
+      # LE seul port publie du cluster. Mode host : un port par noeud,
+      # sans passer par le routing mesh (IP client conservee).
+      - { target: 80, published: 80, protocol: tcp, mode: host }
+    secrets:
+      - source: edge_admin_users
+        target: edge_admin_users
+    networks: [public, socket]
+    deploy:
+      mode: global
+      update_config:
+        parallelism: 1
+        delay: 10s
+        # stop-first IMPOSE par le mode host : deux Traefik ne peuvent pas
+        # ecouter sur le port 80 du meme noeud. Coupure de quelques secondes
+        # sur UN noeud a la fois ; les deux autres continuent de servir.
+        order: stop-first
+        failure_action: rollback
+        monitor: 20s
+      restart_policy: { condition: any, delay: 5s }
+      resources:
+        limits: { cpus: "0.50", memory: 96M }
+        reservations: { memory: 32M }
+      labels:
+        - traefik.enable=true
+        # --- middlewares partages ------------------------------------------
+        - traefik.http.middlewares.api-strip.stripprefix.prefixes=/api
+        - traefik.http.middlewares.svc-strip.stripprefixregex.regex=^/svc/[a-z0-9-]+
+        # Administration : reseau du lab uniquement, puis mot de passe.
+        # Le fichier htpasswd est un SECRET Swarm (aucun hachage dans Git).
+        - traefik.http.middlewares.admin-ip.ipallowlist.sourcerange=192.168.56.0/24,127.0.0.1/32
+        - traefik.http.middlewares.admin-auth.basicauth.usersfile=/run/secrets/edge_admin_users
+        - traefik.http.middlewares.admin.chain.middlewares=admin-ip,admin-auth
+        # --- tableau de bord Traefik ----------------------------------------
+        - traefik.http.routers.dashboard.rule=Host(`traefik.nebula.local`)
+        - traefik.http.routers.dashboard.entrypoints=web
+        - traefik.http.routers.dashboard.service=api@internal
+        - traefik.http.routers.dashboard.middlewares=admin
+        # Le provider Swarm exige un port de service, meme inutilise ici.
+        - traefik.http.services.dashboard.loadbalancer.server.port=8080
 
 networks:
+  # Reseau des services routes. Nom fixe (edge_public) : les autres stacks
+  # s'y rattachent en "external". Cree par "make edge" avant ce deploiement.
   public:
+    external: true
+    name: edge_public
+  # API Docker en lecture seule : Traefik et le proxy, personne d'autre.
+  socket:
     driver: overlay
-    attachable: true
+    internal: true
+
+secrets:
+  edge_admin_users:
+    external: true
+    name: nebula_edge_admin_users_v1
