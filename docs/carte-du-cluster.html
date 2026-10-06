@@ -80,6 +80,8 @@ svg .chip { fill: var(--surface); stroke: var(--line); }
 svg .chip-edge { fill: var(--accent-tint); stroke: var(--accent); }
 svg .chip-data { fill: var(--data-tint); stroke: var(--data); }
 svg .chip-admin { fill: none; stroke: var(--muted); stroke-dasharray: 4 3; }
+svg .chip-build { fill: var(--surface); stroke: var(--fg); stroke-width: 1.2; }
+svg .chip-reg { fill: var(--code-bg); stroke: var(--fg); stroke-width: 1.8; }
 svg .vol { fill: none; stroke: var(--data); stroke-dasharray: 2 3; }
 svg .port { fill: var(--accent); }
 svg .port-t { fill: var(--surface); font-family: var(--font-mono); font-size: 11px; font-weight: 500; }
@@ -128,13 +130,14 @@ td .acc { font-family: var(--font-mono); font-size: .84rem; color: var(--muted);
 <header class="intro">
   <h3>Projet Nebula · Docker Swarm</h3>
   <h1>Carte du cluster Nebula</h1>
-  <p>Trois machines virtuelles VirtualBox forment un cluster Swarm. Le poste Windows héberge le registry et pilote tout. Un seul port est ouvert : le 80, sur chaque VM.</p>
+  <p>Trois machines virtuelles VirtualBox forment un cluster Swarm. Le manager construit les images et héberge le registry, en conteneur simple hors Swarm ; les workers tirent. Le poste Windows ne fait que piloter. Un seul port répond depuis le poste : le 80, sur chaque VM.</p>
   <div class="facts">
     <span><b>3</b> VMs · 1 manager + 2 workers</span>
     <span><b>192.168.56.0/24</b> réseau host-only</span>
     <span><b>:80</b> seul port publié</span>
-    <span><b>v1.4.0</b> version déployée</span>
-    <span>état relevé le 5 oct. 2026</span>
+    <span><b>v1.5.0</b> version déployée</span>
+    <span><b>manager:5000</b> registry, hors Swarm</span>
+    <span>état relevé le 6 oct. 2026</span>
   </div>
 </header>
 
@@ -146,43 +149,43 @@ td .acc { font-family: var(--font-mono); font-size: .84rem; color: var(--muted);
   </div>
   <figure>
     <div class="svg-scroll">
-    <svg viewBox="0 0 1120 660" role="img" aria-label="Topologie : le poste Windows (registry, navigateur, Vagrant) relié par le réseau host-only aux trois VMs nebula-manager, nebula-worker1 et nebula-worker2, avec les tâches Swarm placées sur chacune.">
+    <svg viewBox="0 0 1120 660" role="img" aria-label="Topologie : le poste Windows (navigateur, Vagrant, Makefile) qui pilote le manager ; le manager construit et héberge le registry manager:5000 dont tirent les workers ; trois VMs par le réseau host-only aux trois VMs nebula-manager, nebula-worker1 et nebula-worker2, avec les tâches Swarm placées sur chacune.">
       <defs>
         <marker id="hA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="head-a"/></marker>
         <marker id="hM" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="head-m"/></marker>
+        <marker id="hF" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="head-f"/></marker>
       </defs>
 
       <!-- ===== Poste Windows ===== -->
       <rect class="frame" x="16" y="72" width="270" height="520" rx="10"/>
       <text class="title" x="32" y="100">Poste Windows</text>
-      <text class="m" x="32" y="118">192.168.56.1 vu des VMs</text>
+      <text class="m" x="32" y="118">pilote, ne construit rien</text>
 
       <rect class="chip-edge" x="34" y="136" width="234" height="52" rx="6"/>
       <text class="t" x="48" y="158">Navigateur · curl</text>
       <text class="m" x="48" y="176">nebula.local → n'importe quelle VM</text>
 
       <rect class="chip" x="34" y="200" width="234" height="52" rx="6"/>
-      <text class="t" x="48" y="222">registry:3 (hors cluster)</text>
-      <text class="m" x="48" y="240">:5000 · htpasswd · Docker Desktop</text>
+      <text class="t" x="48" y="222">Vagrant + VirtualBox 7.2</text>
+      <text class="m" x="48" y="240">crée, arrête, relance les VMs</text>
 
       <rect class="chip" x="34" y="264" width="234" height="52" rx="6"/>
-      <text class="t" x="48" y="286">make pipeline</text>
-      <text class="m" x="48" y="304">build · Trivy · push v + sha</text>
+      <text class="t" x="48" y="286">Makefile</text>
+      <text class="m" x="48" y="304">exécute sur le manager (ssh)</text>
 
       <rect class="chip" x="34" y="328" width="234" height="52" rx="6"/>
-      <text class="t" x="48" y="350">Vagrant + VirtualBox 7.2</text>
-      <text class="m" x="48" y="368">crée, arrête, relance les VMs</text>
+      <text class="t" x="48" y="350">Dépôt Git</text>
+      <text class="m" x="48" y="368">commit → tag sha-&lt;commit&gt;</text>
 
-      <rect class="chip" x="34" y="392" width="234" height="52" rx="6"/>
-      <text class="t" x="48" y="414">Makefile</text>
-      <text class="m" x="48" y="432">make deploy · etat · backup …</text>
+      <rect class="chip-admin" x="34" y="392" width="234" height="118" rx="6"/>
+      <text class="t" x="48" y="414">Hors Git</text>
+      <text class="m" x="48" y="434">.secrets/  mots de passe</text>
+      <text class="m" x="48" y="452">backups/   pg_dump</text>
+      <text class="m" x="48" y="470">logs/      pipeline, charge</text>
+      <text class="s" x="48" y="494">monté en /vagrant sur le manager</text>
 
-      <rect class="chip-admin" x="34" y="456" width="234" height="118" rx="6"/>
-      <text class="t" x="48" y="478">Hors Git</text>
-      <text class="m" x="48" y="498">.secrets/  mots de passe</text>
-      <text class="m" x="48" y="516">backups/   pg_dump</text>
-      <text class="m" x="48" y="534">logs/      pipeline, charge</text>
-      <text class="s" x="48" y="558">monté en /vagrant sur le manager</text>
+      <text class="s" x="34" y="548">Docker n'est pas nécessaire</text>
+      <text class="s" x="34" y="564">sur le poste.</text>
 
       <!-- ===== trafic HTTP : navigateur -> :80 de chaque VM ===== -->
       <polyline class="w-accent" points="268,162 300,162 300,40 1040,40"/>
@@ -190,22 +193,25 @@ td .acc { font-family: var(--font-mono); font-size: .84rem; color: var(--muted);
       <line class="w-accent" x1="792" y1="40" x2="792" y2="58" marker-end="url(#hA)"/>
       <line class="w-accent" x1="1052" y1="40" x2="1052" y2="58" marker-end="url(#hA)"/>
       <polyline class="w-accent" points="1040,40 1052,40"/>
-      <text class="lbl-accent" x="312" y="32">HTTP :80 · un seul port publié, réponse sur n'importe quelle VM</text>
+      <text class="lbl-accent" x="312" y="32">HTTP :80 · seul port ouvert depuis le poste, réponse sur n'importe quelle VM</text>
 
-      <!-- ===== pull des images ===== -->
-      <polyline class="w-pull" points="268,226 316,226 316,612 1052,612"/>
-      <line class="w-pull" x1="532" y1="612" x2="532" y2="596" marker-end="url(#hM)"/>
+      <!-- ===== pilotage : Makefile -> manager ===== -->
+      <line class="w" x1="268" y1="290" x2="328" y2="290" marker-end="url(#hF)"/>
+      <text class="lbl" x="276" y="282">ssh</text>
+
+      <!-- ===== pull des images depuis le registry du manager ===== -->
+      <polyline class="w-pull" points="548,528 548,612 1052,612"/>
       <line class="w-pull" x1="792" y1="612" x2="792" y2="596" marker-end="url(#hM)"/>
       <line class="w-pull" x1="1052" y1="612" x2="1052" y2="596" marker-end="url(#hM)"/>
-      <text class="lbl" x="330" y="630">les 3 VMs tirent les images sur registry.local:5000 (= le poste) · identifiants transmis par le manager (--with-registry-auth)</text>
-      <text class="lbl" x="330" y="650">entre VMs : 2377/tcp contrôle Swarm · 7946 tcp+udp découverte · 4789/udp overlay VXLAN</text>
+      <text class="lbl" x="330" y="630">les workers tirent sur manager:5000 (nom dans /etc/hosts des 3 VMs) · identifiants transmis par le manager (--with-registry-auth)</text>
+      <text class="lbl" x="330" y="650">entre VMs : 2377/tcp contrôle Swarm · 7946 tcp+udp découverte · 4789/udp overlay VXLAN · 5000/tcp registry</text>
 
       <!-- ===== VM manager ===== -->
       <rect class="vm" x="330" y="72" width="250" height="520" rx="10"/>
       <rect class="port" x="508" y="60" width="48" height="22" rx="4"/>
       <text class="port-t" x="532" y="75" text-anchor="middle">:80</text>
       <text class="title" x="346" y="100">nebula-manager</text>
-      <text class="m" x="346" y="118">192.168.56.120 · 2 CPU · 2 Go</text>
+      <text class="m" x="346" y="118">192.168.56.120 · alias manager</text>
       <text class="s" x="346" y="136">manager · Leader du Swarm</text>
 
       <rect class="chip-edge" x="346" y="152" width="218" height="40" rx="6"/>
@@ -213,18 +219,24 @@ td .acc { font-family: var(--font-mono); font-size: .84rem; color: var(--muted);
       <rect class="chip-edge" x="346" y="200" width="218" height="40" rx="6"/>
       <text class="t" x="358" y="218">socket-proxy</text><text class="m" x="358" y="233">API Docker en lecture seule</text>
       <rect class="chip-admin" x="346" y="248" width="218" height="40" rx="6"/>
-      <text class="t" x="358" y="266">portainer</text><text class="m" x="358" y="281">admin.nebula.local</text>
-      <rect class="chip-admin" x="346" y="296" width="218" height="40" rx="6"/>
-      <text class="t" x="358" y="314">agent portainer</text><text class="m" x="358" y="329">un par VM</text>
-      <rect class="chip" x="346" y="344" width="218" height="40" rx="6"/>
-      <text class="t" x="358" y="362">comptes</text><text class="m" x="358" y="377">1 instance sur 3</text>
-      <rect class="chip" x="346" y="392" width="218" height="40" rx="6"/>
-      <text class="t" x="358" y="410">publications</text><text class="m" x="358" y="425">1 instance sur 3</text>
-      <text class="s" x="346" y="470">Raft du Swarm : secrets chiffrés,</text>
-      <text class="s" x="346" y="486">configs, état désiré des services</text>
-      <text class="s" x="346" y="510">dépôt monté en /vagrant</text>
-      <text class="s" x="346" y="526">(stacks, scripts) : c'est d'ici</text>
-      <text class="s" x="346" y="542">que part docker stack deploy</text>
+      <text class="t" x="358" y="266">portainer · agent</text><text class="m" x="358" y="281">admin.nebula.local</text>
+      <rect class="chip" x="346" y="296" width="218" height="56" rx="6"/>
+      <text class="t" x="358" y="314">services sans état</text>
+      <text class="m" x="358" y="330">comptes ×2 · publications ×1</text>
+      <text class="m" x="358" y="345">worker-medias ×1</text>
+
+      <rect class="chip-build" x="346" y="372" width="218" height="48" rx="6"/>
+      <text class="t" x="358" y="392">build · make pipeline</text>
+      <text class="m" x="358" y="409">code /vagrant · Trivy · tags</text>
+      <line class="w" x1="455" y1="420" x2="455" y2="454" marker-end="url(#hF)"/>
+      <text class="lbl" x="463" y="442">push</text>
+      <rect class="chip-reg" x="346" y="456" width="218" height="72" rx="6"/>
+      <text class="t" x="358" y="476">registry:3 · manager:5000</text>
+      <text class="m" x="358" y="493">conteneur simple, PAS Swarm</text>
+      <text class="m" x="358" y="508">restart: always · htpasswd</text>
+      <text class="m" x="358" y="522">5000 : nœuds seulement</text>
+      <text class="s" x="346" y="552">revient avec la VM, avant</text>
+      <text class="s" x="346" y="568">même le Swarm</text>
 
       <!-- ===== VM worker1 ===== -->
       <rect class="vm" x="590" y="72" width="250" height="520" rx="10"/>
@@ -264,11 +276,11 @@ td .acc { font-family: var(--font-mono); font-size: .84rem; color: var(--muted);
       <rect class="vol" x="886" y="294" width="198" height="24" rx="12"/>
       <text class="m" x="900" y="310">volume bus_data (local)</text>
       <rect class="chip" x="866" y="326" width="218" height="40" rx="6"/>
-      <text class="t" x="878" y="344">comptes</text><text class="m" x="878" y="359">2 instances sur 3</text>
+      <text class="t" x="878" y="344">comptes</text><text class="m" x="878" y="359">1 instance sur 3</text>
       <rect class="chip" x="866" y="374" width="218" height="40" rx="6"/>
       <text class="t" x="878" y="392">publications</text><text class="m" x="878" y="407">2 instances sur 3</text>
       <rect class="chip" x="866" y="422" width="218" height="40" rx="6"/>
-      <text class="t" x="878" y="440">worker-medias</text><text class="m" x="878" y="455">2 instances sur 2</text>
+      <text class="t" x="878" y="440">worker-medias</text><text class="m" x="878" y="455">1 instance sur 2</text>
       <rect class="vol" x="886" y="468" width="198" height="24" rx="12"/>
       <text class="m" x="900" y="484">volume traces (local)</text>
     </svg>
@@ -404,7 +416,7 @@ td .acc { font-family: var(--font-mono); font-size: .84rem; color: var(--muted);
       <thead><tr><th>Lien</th><th>Ce qu'on doit voir</th><th>Accès</th></tr></thead>
       <tbody>
         <tr class="group"><td colspan="3">Application · contrats de l'annexe A</td></tr>
-        <tr><td><a href="http://nebula.local/api/health" target="_blank" rel="noopener">http://nebula.local/api/health</a></td><td>JSON avec le service, la version <code>v1.4.0</code> et le nom d'hôte. Recharger : le hostname change.</td><td><span class="pill">libre</span></td></tr>
+        <tr><td><a href="http://nebula.local/api/health" target="_blank" rel="noopener">http://nebula.local/api/health</a></td><td>JSON avec le service, la version <code>v1.5.0</code> et le nom d'hôte. Recharger : le hostname change.</td><td><span class="pill">libre</span></td></tr>
         <tr><td><a href="http://nebula.local/api/fil" target="_blank" rel="noopener">http://nebula.local/api/fil</a></td><td>Les 20 dernières publications ; <code>"source":"db"</code> puis <code>"cache"</code> pendant 30 s</td><td><span class="pill">libre</span></td></tr>
         <tr><td><a href="http://nebula.local/api/comptes/1" target="_blank" rel="noopener">http://nebula.local/api/comptes/1</a></td><td>Le compte <code>ada</code>, créé par init.sql</td><td><span class="pill">libre</span></td></tr>
         <tr><td><a href="http://nebula.local/api/comptes/999999" target="_blank" rel="noopener">http://nebula.local/api/comptes/999999</a></td><td><code>{"error":"inconnu"}</code>, code 404</td><td><span class="pill">libre</span></td></tr>
@@ -418,12 +430,11 @@ td .acc { font-family: var(--font-mono); font-size: .84rem; color: var(--muted);
         <tr><td><a href="http://traefik.nebula.local/dashboard/" target="_blank" rel="noopener">http://traefik.nebula.local/dashboard/</a></td><td>Tableau de bord Traefik : routeurs, services, middlewares. La barre oblique finale est obligatoire.</td><td><span class="acc">admin<br>.secrets/edge_admin_password</span></td></tr>
         <tr><td><a href="http://admin.nebula.local/" target="_blank" rel="noopener">http://admin.nebula.local/</a></td><td>Portainer : stacks, services, journaux par conteneur</td><td><span class="acc">admin<br>.secrets/portainer_password</span></td></tr>
 
-        <tr class="group"><td colspan="3">Registry · sur le poste, hors cluster</td></tr>
-        <tr><td><a href="http://localhost:5000/v2/_catalog" target="_blank" rel="noopener">http://localhost:5000/v2/_catalog</a></td><td>La liste <code>nebula-comptes</code>, <code>nebula-publications</code>, <code>nebula-worker-medias</code></td><td><span class="acc">nebula<br>.secrets/registry_password</span></td></tr>
-        <tr><td><a href="http://localhost:5000/v2/nebula-comptes/tags/list" target="_blank" rel="noopener">http://localhost:5000/v2/nebula-comptes/tags/list</a></td><td>Tous les tags publiés : <code>v1.0.0</code> … <code>v1.4.0</code> et les <code>sha-…</code></td><td><span class="acc">nebula<br>.secrets/registry_password</span></td></tr>
+        <tr class="group"><td colspan="3">Registry · manager:5000, réservé aux nœuds du cluster</td></tr>
+        <tr><td class="closed mono">http://192.168.56.120:5000</td><td>Fermé depuis le poste, ce qui est voulu (règle <code>DOCKER-USER</code>) : seul le port 80 doit répondre. On l'interroge depuis une VM, avec les commandes ci-dessous.</td><td><span class="pill no">nœuds seulement</span></td></tr>
 
         <tr class="group"><td colspan="3">Volontairement fermés · preuve d'exposition minimale</td></tr>
-        <tr><td class="closed mono">192.168.56.12x : 5432 · 5672 · 6379 · 15672 · 8080 · 8088 · 9000</td><td>Connexion refusée sur les trois VMs : PostgreSQL, RabbitMQ, Redis et les anciens ports d'administration ne sont pas publiés</td><td><span class="pill no">fermé</span></td></tr>
+        <tr><td class="closed mono">192.168.56.12x : 5000 · 5432 · 5672 · 6379 · 15672 · 8080 · 8088 · 9000</td><td>Connexion refusée depuis le poste sur les trois VMs : registry, PostgreSQL, RabbitMQ, Redis et anciens ports d'administration</td><td><span class="pill no">fermé</span></td></tr>
       </tbody>
     </table>
   </div>
@@ -449,6 +460,14 @@ td .acc { font-family: var(--font-mono); font-size: .84rem; color: var(--muted);
     <div class="cmd">
       <span class="what">Services, machines, instances et versions en une commande</span>
       <div class="copyline"><pre id="c5">make etat</pre><button class="copy" type="button" data-copy="c5">Copier</button></div>
+    </div>
+    <div class="cmd">
+      <span class="what">Les 3 VMs joignent le registry manager:5000 et ont la même image (aide-mémoire, étape 3)</span>
+      <div class="copyline"><pre id="c6">make registry-preuve</pre><button class="copy" type="button" data-copy="c6">Copier</button></div>
+    </div>
+    <div class="cmd">
+      <span class="what">Lister les images et les tags publiés, depuis le manager</span>
+      <div class="copyline"><pre id="c7">vagrant ssh nebula-manager -c 'P=$(cat /vagrant/.secrets/registry_password); curl -s -u nebula:$P http://manager:5000/v2/_catalog; curl -s -u nebula:$P http://manager:5000/v2/nebula-comptes/tags/list'</pre><button class="copy" type="button" data-copy="c7">Copier</button></div>
     </div>
     <p class="note">Les mots de passe ne figurent nulle part sur cette page : ils sont dans <code>.secrets/</code> sur le poste, hors Git. Si une VM ne répond plus (VirtualBox sous Hyper-V), <code>make cluster-start</code> relance celles qui sont figées.</p>
   </div>

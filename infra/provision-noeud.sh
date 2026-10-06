@@ -66,6 +66,44 @@ else
   systemctl restart docker
 fi
 
+# Registry (manager uniquement) : son port 5000 est publie par un conteneur
+# simple, donc ouvert a tout le reseau host-only, poste compris. Or un seul
+# port doit repondre depuis l'exterieur (le 80). Regle DOCKER-USER : sur
+# l'interface du reseau des VMs, 5000 n'est accepte QUE depuis les noeuds du
+# cluster. Service systemd : la regle est reposee a chaque demarrage.
+if [ "$(hostname)" = nebula-manager ]; then
+  NOEUDS_IP=$(awk '/# nebula$/{print $1}' /etc/hosts | tr '\n' ' ')
+  cat > /usr/local/sbin/nebula-registry-pare-feu <<SH
+#!/bin/sh
+# Registry manager:5000 : accessible aux seuls noeuds du cluster.
+for i in \$(seq 1 30); do iptables -nL DOCKER-USER >/dev/null 2>&1 && break; sleep 1; done
+iptables -C DOCKER-USER -i enp0s8 -p tcp --dport 5000 -j DROP 2>/dev/null \\
+  || iptables -I DOCKER-USER -i enp0s8 -p tcp --dport 5000 -j DROP
+for ip in ${NOEUDS_IP}; do
+  iptables -C DOCKER-USER -i enp0s8 -s \$ip -p tcp --dport 5000 -j RETURN 2>/dev/null \\
+    || iptables -I DOCKER-USER -i enp0s8 -s \$ip -p tcp --dport 5000 -j RETURN
+done
+SH
+  chmod 755 /usr/local/sbin/nebula-registry-pare-feu
+  cat > /etc/systemd/system/nebula-registry-pare-feu.service <<UNIT
+[Unit]
+Description=Registry manager:5000 reserve aux noeuds du cluster
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/nebula-registry-pare-feu
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+  systemctl daemon-reload
+  systemctl enable nebula-registry-pare-feu >/dev/null 2>&1
+  /usr/local/sbin/nebula-registry-pare-feu
+fi
+
 # Le manager construit les images depuis le depot monte en /vagrant (dossier
 # Windows) : Git doit l'accepter malgre un proprietaire different.
 git config --system --get-all safe.directory | grep -qx /vagrant \

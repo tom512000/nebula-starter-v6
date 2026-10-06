@@ -15,17 +15,19 @@ progressives, retour arrière, registry, livraison automatisée et procédures.
 ## Démarrage depuis zéro
 
 Prérequis sur le poste : Windows + Git Bash (ou Linux), VirtualBox 7.2, Vagrant 2.4,
-Docker Desktop, `make`. Environ 8 Go de RAM libres. Toutes les commandes se lancent
-**depuis le poste, à la racine du dépôt**.
+`make`. Environ 8 Go de RAM libres. **Docker n'est pas nécessaire sur le poste** : on
+construit et on publie sur la VM manager. Toutes les commandes se lancent **depuis le
+poste, à la racine du dépôt**.
 
 ```bash
 make cluster                 # 3 VMs + Docker + Swarm + labels        (~15 min)
-make registry                # registry hors cluster + logins         (~1 min)
+make registry                # registry manager:5000, conteneur simple (~1 min)
 make secrets                 # secrets générés hors Git → Swarm
 make edge                    # point d'entrée Traefik
 make admin                   # Portainer (outil d'administration)
-make pipeline VERSION=v1.0.0 # build, scan, tags vX.Y.Z + sha, push    (~2 min)
+make pipeline VERSION=v1.0.0 # SUR LE MANAGER : build, scan, tags, push (~3 min)
 make deploy TAG=v1.0.0       # déploiement Nebula                     (~4 min)
+make registry-preuve         # les 3 VMs joignent manager:5000, même image partout
 make smoke                   # vérification de bout en bout
 ```
 
@@ -60,7 +62,9 @@ flowchart LR
     SP[socket-proxy<br/>API Docker lecture seule<br/>manager]
   end
 
-  REG[(registry:3<br/>sur le poste, HORS cluster)]
+  REG[(registry:3 · manager:5000<br/>conteneur simple sur nebula-manager<br/>PAS un service Swarm)]
+  BUILD[build + push<br/>sur nebula-manager]
+  BUILD -- "push" --> REG
 
   T -- "/api/comptes" --> C
   T -- "/api/publications, /api/fil" --> P
@@ -72,7 +76,7 @@ flowchart LR
   P -- "événement" --> B
   B -- "consomme" --> W
   B -. "rejets → publications.erreurs" .-> B
-  REG -. "pull (registry.local:5000)" .-> cluster
+  REG -. "pull manager:5000 (les 3 VMs)" .-> cluster
 ```
 
 | Service | Image | Rôle | Réseaux | Placement | Instances | Mise à jour |
@@ -87,7 +91,8 @@ flowchart LR
 
 ¹ uniquement pour exposer `/svc/worker-medias/health` (preuve de répartition) ; aucune route métier.
 
-Hors des sept services imposés : `socket-proxy` (stack edge) et `portainer` + `agent` (stack admin).
+Hors des sept services imposés : `socket-proxy` (stack edge), `portainer` + `agent` (stack admin),
+et le **registry**, conteneur simple sur le manager, hors Swarm.
 
 ### Flux
 
@@ -135,7 +140,7 @@ En production, sur des machines séparées : **3 managers** (jamais 2, jamais 1)
 
 | Nœud | IP | Label | Porte |
 |---|---|---|---|
-| nebula-manager | 192.168.56.120 | — | manager, socket-proxy, Portainer, sans-état |
+| nebula-manager | 192.168.56.120 | — | manager, **registry** (hors Swarm), build, socket-proxy, Portainer, sans-état |
 | nebula-worker1 | 192.168.56.121 | `db=true` | **base** (volume local), cache |
 | nebula-worker2 | 192.168.56.122 | `bus=true` | **bus** (volume local), sans-état |
 
@@ -170,18 +175,48 @@ Les services sans état évitent le nœud de la base (scénario 5).
 - Images applicatives **non-root** (`USER node`), images d'infrastructure épinglées.
 - Registry authentifié (htpasswd bcrypt) ; identifiants dans `.secrets/`.
 
-### Registry hors cluster
+### Registry et chaîne d'images
 
-`registry:3` tourne sur le **poste**, hors Swarm ([registry/compose.yaml](registry/compose.yaml)).
-Pour redémarrer le cluster, il faut tirer les images ; un registry hébergé dans le cluster
-créerait une dépendance circulaire. Le poste pousse sur `localhost:5000` ; les nœuds tirent
-sur `registry.local:5000` (= 192.168.56.1), qui désigne le même dépôt. Le manager transmet
-ses identifiants aux workers (`--with-registry-auth`).
+Organisation conforme à l'aide-mémoire « Le registry et la chaîne d'images » :
+
+```
+ 1. build (nebula-manager)  ──►  2. push manager:5000  ──►  3. pull par les 3 VMs
+    code dans /vagrant           registry:3, conteneur       manager:5000/nebula-xxx:vX.Y.Z
+                                 simple, PAS un service Swarm
+```
+
+- **Où :** `registry:3` tourne sur **nebula-manager**, en **conteneur simple** relancé par le
+  daemon (`restart: always`) ([registry/compose.yaml](registry/compose.yaml)). Ce n'est pas un
+  service Swarm : pour redémarrer le cluster il faut tirer les images, et pour tirer les images
+  il faudrait que le cluster tourne. Le conteneur revient avec la VM, avant même le Swarm.
+- **Qui construit :** le manager, qui a le code (`/vagrant`). Les workers ne construisent
+  jamais, ils tirent. Le poste n'a plus besoin de Docker.
+- **Le nom de l'image contient l'adresse du registry** : `manager:5000/nebula-comptes:v1.5.0`.
+  Ce nom est résolu par la machine **qui tire**. Les trois VMs ont `manager` dans `/etc/hosts`
+  et `manager:5000` dans `insecure-registries`. Avec `localhost:5000`, chaque worker
+  chercherait un registry chez lui : le service resterait à 1/3 (piège reproduit, voir
+  [docs/preuves/registry-pieges.txt](docs/preuves/registry-pieges.txt)).
+- **Authentification** (htpasswd bcrypt) : le manager est connecté et transmet ses identifiants
+  aux workers au déploiement (`--with-registry-auth`). Sans ce drapeau : « no basic auth
+  credentials », 0/3 (reproduit).
+- **Preuve** : `make registry-preuve`. Sur chaque VM, `manager` se résout, le registry répond
+  401 (joignable et protégé), et l'image est présente avec le **même identifiant**
+  ([docs/preuves/registry-trois-machines.txt](docs/preuves/registry-trois-machines.txt)).
+- **Exposition** : le port 5000 d'un conteneur simple est ouvert à tout le réseau des VMs,
+  poste compris. Une règle `DOCKER-USER` (service systemd sur le manager) ne l'accepte que
+  depuis les trois nœuds : depuis le poste, seul le port 80 répond (scénario 4).
+- **Miroir Docker Hub** (`mirror.gcr.io`) sur les trois VMs : les images publiques
+  (node, postgres, rabbitmq…) ne butent plus sur la limite de Docker Hub (« 429 Too Many
+  Requests », rencontrée pendant un build).
+- Le registry était d'abord sur le poste (Docker Desktop). Il a été déplacé le 6 octobre :
+  36 images **copiées sans reconstruction**, aux digests identiques
+  ([docs/preuves/registry-migration.txt](docs/preuves/registry-migration.txt)).
 
 ### Livraison
 
 ```
 make pipeline VERSION=vX.Y.Z           make deploy TAG=vX.Y.Z | sha-xxxxxxx
+(s'exécute sur nebula-manager)         (s'exécute sur nebula-manager)
 ┌────────────────────────────────┐     ┌──────────────────────────────────────┐
 │ arbre Git propre exigé         │     │ image publiée ? (sinon refus)        │
 │ tag déjà publié ? → refus      │ ──► │ docker stack deploy --prune          │
@@ -196,7 +231,7 @@ make pipeline VERSION=vX.Y.Z           make deploy TAG=vX.Y.Z | sha-xxxxxxx
 - **Tags immuables** : republier une version existante est refusé (preuve :
   [docs/preuves/s8-immutabilite-des-tags.txt](docs/preuves/s8-immutabilite-des-tags.txt)).
 - **Analyse de vulnérabilités bloquante** (Trivy, CRITICAL corrigeables) avant tout push.
-- Le poste joue le rôle de runner. [.github/workflows/livraison.yml](.github/workflows/livraison.yml)
+- Le manager joue le rôle de runner. [.github/workflows/livraison.yml](.github/workflows/livraison.yml)
   décrit le même flux pour un runner auto-hébergé : pipeline sur tag, déploiement
   déclenché manuellement (`workflow_dispatch`).
 
@@ -212,8 +247,8 @@ d'instances, quelle version (tag) et quel digest exact. La version est aussi lis
 Services sans état : `parallelism: 1`, `order: start-first` (la nouvelle tâche doit être
 *healthy* avant l'arrêt de l'ancienne), `failure_action: rollback`, `monitor: 30s`.
 Traefik rejoue une requête sur une autre instance en cas d'erreur réseau (`retry`).
-Résultats mesurés : **839 réponses OK sur 840** pendant une mise à jour sous charge
-(scénario 7) ; **rollback automatique en 45 s, 0 erreur sur 616 requêtes** avec une version
+Résultats mesurés : **1 184 réponses OK sur 1 184** pendant une mise à jour sous charge
+(scénario 7, v1.4.0 → v1.5.0) ; **rollback automatique en 45 s, 0 erreur sur 616 requêtes** avec une version
 défectueuse (scénario 8).
 
 Services avec état : `order: stop-first`, car deux PostgreSQL sur le même volume
@@ -225,7 +260,8 @@ corrompraient les données.
 
 | Limite | Conséquence | Pour aller plus loin |
 |---|---|---|
-| **VirtualBox sous Hyper-V** (Docker Desktop/WSL2 actif) : mode NEM, plus lent et instable | Démarrage de VM lent (~4 min) ; une VM s'est **figée** pendant les essais (incident documenté, retour automatique en 205 s après reset) | Désactiver Hyper-V pour les soutenances, ou des VMs sur un vrai hyperviseur |
+| **VirtualBox sous Hyper-V** (Docker Desktop/WSL2 actif) : mode NEM, plus lent et instable | Démarrage de VM lent ; une VM s'est **figée** pendant les essais (incident documenté, retour automatique en 205 s après reset) | Le projet n'a plus besoin de Docker Desktop : on peut désactiver Hyper-V pour la soutenance |
+| Registry **sur le manager** | Manager arrêté = plus de nouvelles images à tirer (les tâches en cours continuent ; l'ordonnancement est de toute façon arrêté) | Registry sur une 4ᵉ machine, ou miroir sur un worker |
 | Une seule instance de **base** et de **bus**, sur volume local | Perte du nœud = service dégradé jusqu'à son retour (hors périmètre : HA du plan de données) | Réplication PostgreSQL, quorum queues RabbitMQ sur 3 nœuds |
 | `publications` n'écoute qu'**après** s'être connecté au bus | Bus absent = publications indisponible, **lecture comprise** | Démarrer sans le bus et publier quand il revient (évolution applicative) |
 | Registry en **HTTP** (authentifié, non chiffré), `insecure-registries` sur les nœuds | Identifiants du registry non chiffrés sur le réseau host-only | Variante TLS avec une CA déposée sur chaque nœud |
@@ -254,6 +290,10 @@ corrompraient les données.
 - **Le `command:` de la stack remplace le `CMD` de l'image** : une modification du CMD dans un Dockerfile n'a aucun effet ici.
 - **Supprimer le volume de la base** exige de supprimer d'abord ses anciens conteneurs (gardés dans l'historique des tâches), sinon `docker volume rm` échoue.
 - Sous Git Bash, `openssl` termine par CRLF : un `\r` dans un mot de passe fait échouer `docker login` alors que `curl` passe.
+- **Redémarrer le daemon Docker** d'un nœud déjà dans le Swarm a fait perdre aux autres nœuds l'entrée DNS du bus (`ENOTFOUND bus`, `publications` à 0/3). Reprise : `docker service update --force nebula_bus`. Le provisionnement **recharge** désormais le daemon (`systemctl reload`) au lieu de le redémarrer.
+- **Docker Hub** limite les téléchargements anonymes par IP : « 429 Too Many Requests » pendant un build. Miroir `mirror.gcr.io` dans `daemon.json`.
+- **Déplacer le registry sur le manager a ouvert un 2ᵉ port** (5000) depuis le poste : régression du scénario 4, détectée et corrigée par une règle `DOCKER-USER` réservant 5000 aux nœuds.
+- Masquer la sortie d'erreur de `vagrant ssh` (`2>/dev/null`) a caché la cause d'un build raté. Le Makefile ne retire plus que la ligne « Connection to … closed ».
 
 ---
 
@@ -261,7 +301,7 @@ corrompraient les données.
 
 ```
 Vagrantfile, infra/          les 3 VMs et leur provisionnement
-registry/                    registry hors cluster (compose)
+registry/                    registry manager:5000, conteneur simple (compose, hors Swarm)
 swarm/stack.nebula.yml       LA stack : 6 services + réseaux, volumes, secrets, configs
 swarm/stack.edge.yml         point d'entrée (Traefik + socket-proxy)
 swarm/stack.admin.yml        Portainer

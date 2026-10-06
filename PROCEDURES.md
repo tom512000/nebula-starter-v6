@@ -10,11 +10,12 @@ la commande doit afficher pour que l'étape soit réussie.
 
 ```bash
 make cluster                   # OK : 3 noeuds Ready/Active, nebula-manager Leader, labels db/bus
-make registry                  # OK : HTTP 401 sans identifiants, 200 avec, 2 x "Login Succeeded"
+make registry                  # OK : registry sur le manager (conteneur simple), 401 sans / 200 avec identifiants, "Login Succeeded"
 make secrets                   # OK : 5 secrets nebula_*_v1 "cree" (ou "present")
 make edge && make admin        # OK : edge_traefik 3/3 (un par noeud), admin_portainer 1/1
-make pipeline VERSION=v1.0.0   # OK : "aucune CRITICAL", 3 digests, "make deploy TAG=v1.0.0"
+make pipeline VERSION=v1.0.0   # sur le manager ; OK : "aucune CRITICAL", 3 digests, "make deploy TAG=v1.0.0"
 make deploy TAG=v1.0.0         # OK : tous les services n/n, base sur worker1, bus sur worker2
+make registry-preuve           # OK : sur les 3 VMs, manager se resout, HTTP 401, memes id d image
 make smoke                     # OK : 7 lignes OK, cache "db" puis "cache", hostnames varies
 ```
 
@@ -46,7 +47,8 @@ make cluster-stop              # manager d'abord (fige l'etat desire, aucune rep
                                # en cascade), puis worker1, puis worker2. Rien d'autre a faire.
 make cluster-start             # workers d'abord, manager en dernier : il retrouve tous les
                                # noeuds deja la et relance chaque tache sur son noeud
-make noeuds && make smoke      # OK : 3 Ready, services n/n, donnees intactes
+make noeuds && make smoke      # OK : 3 Ready, services n/n, donnees intactes (le registry
+                               # revient seul avec le manager : restart always, hors Swarm)
 # Si une VM reste figee (VirtualBox sous Hyper-V) :
 #   VBoxManage controlvm <nom-vm> reset   -> le noeud rejoint seul, taches relancees
 ```

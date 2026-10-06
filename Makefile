@@ -11,10 +11,12 @@ VERSION ?=
 S       ?= publications
 N       ?= 3
 
-# Execute une commande sur le manager, a la racine du depot. Le sed retire le
-# suivi de progression de "--detach=false", illisible hors terminal.
-SUR_MANAGER = vagrant ssh nebula-manager -c 'cd /vagrant && $(1)' 2>/dev/null | tr -d '\r' \
-              | sed -E '/^(overall progress|verify: Waiting|[0-9]+\/[0-9]+: *$$)/d'
+# Execute une commande sur le manager, a la racine du depot. Les ERREURS
+# distantes restent visibles (seule la ligne "Connection to ... closed" de
+# vagrant est retiree) : les masquer a deja cache la cause d'un build rate.
+# Le sed retire le suivi de progression de "--detach=false", illisible hors terminal.
+SUR_MANAGER = vagrant ssh nebula-manager -c 'cd /vagrant && $(1)' 2>&1 | tr -d '\r' \
+              | sed -E '/^(Connection to .* closed\.|overall progress|verify: Waiting|[0-9]+\/[0-9]+: *$$)/d'
 
 .DEFAULT_GOAL := help
 .PHONY: registry-preuve help dev dev-down cluster cluster-stop cluster-start cluster-detruire noeuds \

@@ -1,21 +1,23 @@
-### S4 - controle de l'exposition  (2026-10-05 21:21:31)
+### S4 - controle de l'exposition  (2026-10-06 11:51:03)
 == depuis le poste : ports testes sur chaque noeud (ouvert = repond)
-192.168.56.120 : 80=OUVERT 5432=ferme 5672=ferme 6379=ferme 15672=ferme 3000=ferme 8080=ferme 8088=ferme 9000=ferme 9001=ferme 2375=ferme
-192.168.56.121 : 80=OUVERT 5432=ferme 5672=ferme 6379=ferme 15672=ferme 3000=ferme 8080=ferme 8088=ferme 9000=ferme 9001=ferme 2375=ferme
-192.168.56.122 : 80=OUVERT 5432=ferme 5672=ferme 6379=ferme 15672=ferme 3000=ferme 8080=ferme 8088=ferme 9000=ferme 9001=ferme 2375=ferme
+192.168.56.120 : 80=OUVERT 5000=ferme 5432=ferme 5672=ferme 6379=ferme 15672=ferme 3000=ferme 8080=ferme 8088=ferme 9000=ferme 9001=ferme 2375=ferme
+192.168.56.121 : 80=OUVERT 5000=ferme 5432=ferme 5672=ferme 6379=ferme 15672=ferme 3000=ferme 8080=ferme 8088=ferme 9000=ferme 9001=ferme 2375=ferme
+192.168.56.122 : 80=OUVERT 5000=ferme 5432=ferme 5672=ferme 6379=ferme 15672=ferme 3000=ferme 8080=ferme 8088=ferme 9000=ferme 9001=ferme 2375=ferme
+
+== le registry (manager:5000) n'est ouvert qu'aux noeuds du cluster (regle DOCKER-USER)
+   depuis nebula-worker1 : HTTP 401
+   depuis nebula-worker2 : HTTP 401
+   Chain DOCKER-USER (1 references)
+   target     prot opt source               destination         
+   RETURN     tcp  --  192.168.56.122       0.0.0.0/0            tcp dpt:5000
+   RETURN     tcp  --  192.168.56.121       0.0.0.0/0            tcp dpt:5000
+   RETURN     tcp  --  192.168.56.120       0.0.0.0/0            tcp dpt:5000
+   DROP       tcp  --  0.0.0.0/0            0.0.0.0/0            tcp dpt:5000
 
 == ports publies par Swarm (tous services, toutes stacks)
 edge_traefik 80/tcp(host) 
 
-== ss -tlnp sur chaque noeud (hors ssh 22, hors resolveur local 53)
--- nebula-manager
-*:2377 *:7946 0.0.0.0:80 [::]:80 
--- nebula-worker1
-*:7946 0.0.0.0:80 [::]:80 
--- nebula-worker2
-*:7946 0.0.0.0:80 [::]:80 
-
-== reseaux de la base et du bus (interne uniquement)
+== reseaux de la base, du bus et du cache (interne uniquement)
 nebula_db : nebula_interne(internal=true) 
 nebula_bus : nebula_interne(internal=true) 
 nebula_cache : nebula_interne(internal=true) 
