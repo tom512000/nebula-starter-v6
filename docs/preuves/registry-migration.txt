@@ -1,0 +1,44 @@
+### Migration du registry : poste (192.168.56.1:5000) -> manager:5000  (2026-10-06 10:54:51)
+Copie sans reconstruction (skopeo --preserve-digests) ; digest compare source/destination.
+$ bash scripts/registry-migrer.sh   (sur nebula-manager)
+(1re execution interrompue apres 24 images par une erreur passagere de systemd sur le manager,
+ charge 8 ; script idempotent, relance complete ci-dessous)
+   nebula-comptes         sha-32f7392  dfc8102a6567  digest identique
+   nebula-comptes         sha-39be4b6  be7499c3604c  digest identique
+   nebula-comptes         sha-61f7031  5d2fee386861  digest identique
+   nebula-comptes         sha-7c892f6  8247bfe7a5b2  digest identique
+   nebula-comptes         sha-ab5d0c2  db8f3e63f846  digest identique
+   nebula-comptes         sha-c1f7cf6  de0e02572d30  digest identique
+   nebula-comptes         v1.0.0       8247bfe7a5b2  digest identique
+   nebula-comptes         v1.1.0       dfc8102a6567  digest identique
+   nebula-comptes         v1.2.0       be7499c3604c  digest identique
+   nebula-comptes         v1.3.0       de0e02572d30  digest identique
+   nebula-comptes         v1.3.1       db8f3e63f846  digest identique
+   nebula-comptes         v1.4.0       5d2fee386861  digest identique
+   nebula-publications    sha-32f7392  d52132dd0e47  digest identique
+   nebula-publications    sha-39be4b6  bfc61e744661  digest identique
+   nebula-publications    sha-61f7031  16c7d396cd0d  digest identique
+   nebula-publications    sha-7c892f6  ee72eacfecae  digest identique
+   nebula-publications    sha-ab5d0c2  ff65e5b1eb65  digest identique
+   nebula-publications    sha-c1f7cf6  86eb5cf7a1ba  digest identique
+   nebula-publications    v1.0.0       ee72eacfecae  digest identique
+   nebula-publications    v1.1.0       d52132dd0e47  digest identique
+   nebula-publications    v1.2.0       bfc61e744661  digest identique
+   nebula-publications    v1.3.0       86eb5cf7a1ba  digest identique
+   nebula-publications    v1.3.1       ff65e5b1eb65  digest identique
+   nebula-publications    v1.4.0       16c7d396cd0d  digest identique
+   nebula-worker-medias   sha-32f7392  411c8135333e  digest identique
+   nebula-worker-medias   sha-39be4b6  7cab4ae4a772  digest identique
+   nebula-worker-medias   sha-61f7031  e22114461909  digest identique
+   nebula-worker-medias   sha-7c892f6  a1f7dd2ea9ae  digest identique
+   nebula-worker-medias   sha-ab5d0c2  1a3e786f5dbe  digest identique
+   nebula-worker-medias   sha-c1f7cf6  3b646fd1477f  digest identique
+   nebula-worker-medias   v1.0.0       a1f7dd2ea9ae  digest identique
+   nebula-worker-medias   v1.1.0       411c8135333e  digest identique
+   nebula-worker-medias   v1.2.0       7cab4ae4a772  digest identique
+   nebula-worker-medias   v1.3.0       3b646fd1477f  digest identique
+   nebula-worker-medias   v1.3.1       1a3e786f5dbe  digest identique
+   nebula-worker-medias   v1.4.0       e22114461909  digest identique
+
+36 images, 36 digests identiques : aucune reconstruction, les versions deja deployees
+restent des cibles valides de retour arriere.

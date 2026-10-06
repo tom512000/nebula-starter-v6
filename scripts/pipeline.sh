@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # Chaine d'integration Nebula : construit, analyse, tague, publie. NE DEPLOIE PAS.
-#   make pipeline VERSION=v1.0.0          (depuis le poste, qui joue le runner CI)
+#   make pipeline VERSION=v1.0.0     (depuis le poste ; s execute SUR LE MANAGER)
+#
+# Ou construire : sur nebula-manager. C est lui qui a le code (/vagrant) et qui
+# pousse ; les workers ne construisent jamais, ils tirent (aide-memoire, p. 1).
 #
 # Regles appliquees :
 #   - on ne publie que du code COMMITE : le tag sha-<commit> doit designer
@@ -14,7 +17,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 export MSYS_NO_PATHCONV=1
 
-REG=${PUSH_REGISTRY:-localhost:5000}      # le registry, vu du poste qui construit
+# Le nom contient l adresse du registry, resolue par la machine QUI TIRE :
+# manager:5000 et jamais localhost:5000 (sur un worker, localhost = lui-meme).
+REG=${REGISTRY:-manager:5000}
 SERVICES=(comptes publications worker-medias)
 TRIVY=aquasec/trivy:0.67.2
 die() { echo "!! $*" >&2; exit 1; }

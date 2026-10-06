@@ -17,7 +17,7 @@ SUR_MANAGER = vagrant ssh nebula-manager -c 'cd /vagrant && $(1)' 2>/dev/null | 
               | sed -E '/^(overall progress|verify: Waiting|[0-9]+\/[0-9]+: *$$)/d'
 
 .DEFAULT_GOAL := help
-.PHONY: help dev dev-down cluster cluster-stop cluster-start cluster-detruire noeuds \
+.PHONY: registry-preuve help dev dev-down cluster cluster-stop cluster-start cluster-detruire noeuds \
         registry secrets edge admin pipeline deploy etat logs smoke scale rollback \
         backup restore service retirer charge
 
@@ -45,16 +45,18 @@ cluster-detruire: ## Supprime les 3 VMs (IRREVERSIBLE : donnees comprises)
 noeuds: ## Liste des noeuds (qui dirige, qui est pret)
 	$(call SUR_MANAGER,docker node ls)
 
-# --- Registry (hors cluster) et secrets -------------------------------------
-registry: ## Demarre le registry sur le poste et y connecte poste + manager
-	bash scripts/registry-up.sh
+# --- Registry (conteneur simple sur le manager, hors Swarm) et secrets --------
+registry: ## Registry manager:5000 en conteneur simple sur le manager (hors Swarm)
+	$(call SUR_MANAGER,bash scripts/registry-up.sh)
+registry-preuve: ## Les 3 VMs joignent manager:5000 et ont la meme image. TAG=... optionnel
+	bash scripts/registry-preuve.sh $(TAG)
 secrets: ## Genere les secrets (.secrets/, hors Git) et les cree dans le Swarm
 	$(call SUR_MANAGER,bash scripts/secrets.sh)
 
 # --- Livraison ---------------------------------------------------------------
-pipeline: ## CI : construit, analyse, tague (vX.Y.Z + sha), publie. VERSION=v1.0.0
+pipeline: ## CI sur le manager : build, scan, tags vX.Y.Z + sha, push. VERSION=v1.0.0
 	@test -n "$(VERSION)" || { echo "VERSION=vX.Y.Z requis"; exit 1; }
-	bash scripts/pipeline.sh $(VERSION)
+	$(call SUR_MANAGER,bash scripts/pipeline.sh $(VERSION))
 edge: ## Deploie le point d'entree (Traefik) et son reseau
 	$(call SUR_MANAGER,docker network inspect edge_public >/dev/null 2>&1 || docker network create --driver overlay edge_public; docker stack deploy -c swarm/stack.edge.yml --detach=false edge)
 admin: ## Deploie l'outil d'administration (Portainer)

@@ -1,0 +1,32 @@
+### Registry : les trois machines tirent depuis manager:5000  (2026-10-06 11:27)
+
+== 1. worker1 ne porte que la base (contrainte db != true) : il n'avait jamais eu
+   a tirer d'image applicative. Job ephemere force sur worker1, avec --with-registry-auth :
+$ docker service create --mode replicated-job --constraint node.hostname==nebula-worker1 \
+    --with-registry-auth --entrypoint true manager:5000/nebula-comptes:v1.4.0
+   nebula-worker1 Complete less than a second ago 
+
+== 2. sur les trois VMs
+$ make registry-preuve TAG=v1.4.0
+== nebula-manager
+   manager se resout en  : 192.168.56.120
+   registry manager:5000 : HTTP 401 (401 = joignable et protege)
+   insecure-registries   : manager:5000 
+   manager:5000/nebula-comptes:v1.4.0  id=5d2fee386861
+   manager:5000/nebula-publications:v1.4.0  id=16c7d396cd0d
+   manager:5000/nebula-worker-medias:v1.4.0  id=e22114461909
+== nebula-worker1
+   manager se resout en  : 192.168.56.120
+   registry manager:5000 : HTTP 401 (401 = joignable et protege)
+   insecure-registries   : manager:5000 
+   manager:5000/nebula-comptes:v1.4.0  id=5d2fee386861
+== nebula-worker2
+   manager se resout en  : 192.168.56.120
+   registry manager:5000 : HTTP 401 (401 = joignable et protege)
+   insecure-registries   : manager:5000 
+   manager:5000/nebula-comptes:v1.4.0  id=5d2fee386861
+   manager:5000/nebula-publications:v1.4.0  id=16c7d396cd0d
+   manager:5000/nebula-worker-medias:v1.4.0  id=e22114461909
+
+Lecture : les trois VMs doivent montrer les memes id pour chaque image.
+   -> memes identifiants partout : les trois machines executent les memes octets.

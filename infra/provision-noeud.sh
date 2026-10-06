@@ -1,18 +1,20 @@
 #!/usr/bin/env bash
 # Provisionnement d'un noeud Nebula : Docker Engine + configuration du daemon.
-#   provision-noeud.sh <IP_DU_NOEUD> <IP_DU_REGISTRY>
-# Appele par le Vagrantfile. Idempotent.
+#   provision-noeud.sh <IP_DU_NOEUD> "<ip nom alias>;<ip nom alias>;..."
+# Appele par le Vagrantfile. Idempotent : "vagrant provision" le rejoue sans
+# casser le Swarm (le daemon redemarre, les taches reprennent seules).
 set -euo pipefail
 NODE_IP=$1
-REGISTRY_IP=$2
+NOEUDS=$2
 export DEBIAN_FRONTEND=noninteractive
 
 if ! command -v docker >/dev/null; then
   echo "== installation de Docker Engine"
   apt-get update -qq
-  apt-get install -y -qq ca-certificates curl make jq netcat-openbsd >/dev/null
+  apt-get install -y -qq ca-certificates curl make jq netcat-openbsd git >/dev/null
   curl -fsSL https://get.docker.com | sh >/dev/null
 fi
+command -v git >/dev/null || apt-get install -y -qq git >/dev/null
 usermod -aG docker vagrant
 
 # Horloge : sous Hyper-V (mode NEM), VirtualBox "abandonne le rattrapage"
@@ -29,23 +31,32 @@ grep -q '^makestep 1 -1' /etc/chrony/chrony.conf || {
 }
 systemctl restart chrony
 
-# Le registry vit sur le poste hote, hors cluster.
-grep -q ' registry.local$' /etc/hosts || echo "${REGISTRY_IP}  registry.local" >> /etc/hosts
+# Noms des noeuds sur LES TROIS machines (aide-memoire, annexe D) : l'image
+# s'appelle manager:5000/nebula-xxx, et ce nom est resolu par la machine QUI
+# TIRE. Sans cette entree, worker1 ne sait pas ou est "manager" ("no such host").
+sed -i '/# nebula$/d; / registry\.local$/d' /etc/hosts
+IFS=';' read -r -a LIGNES <<< "$NOEUDS"
+for l in "${LIGNES[@]}"; do echo "$l  # nebula" >> /etc/hosts; done
 
-# insecure-registries : le registry du TP est en HTTP (authentifie, mais non
-# chiffre). Sans cette ligne : "server gave HTTP response to HTTPS client".
+# insecure-registries : le registry tourne en HTTP (authentifie, non chiffre).
+# Sans cette ligne : "http: server gave HTTP response to HTTPS client".
 # log-driver local + rotation : sans rotation, les journaux remplissent le
 # disque de la VM en quelques jours de TP.
 mkdir -p /etc/docker
 cat > /etc/docker/daemon.json <<JSON
 {
-  "insecure-registries": ["registry.local:5000"],
+  "insecure-registries": ["manager:5000"],
   "log-driver": "local",
   "log-opts": { "max-size": "10m", "max-file": "3" }
 }
 JSON
 systemctl enable docker >/dev/null 2>&1
 systemctl restart docker
+
+# Le manager construit les images depuis le depot monte en /vagrant (dossier
+# Windows) : Git doit l'accepter malgre un proprietaire different.
+git config --system --get-all safe.directory | grep -qx /vagrant \
+  || git config --system --add safe.directory /vagrant
 
 # Deux cartes par VM : enp0s3 (NAT, 10.0.2.15 sur TOUTES les VMs) et enp0s8
 # (reseau host-only). Le Swarm doit annoncer enp0s8 : on note l'adresse ici

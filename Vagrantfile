@@ -9,16 +9,18 @@
 # annoncee par chaque noeud. Une adresse qui change au redemarrage, et le
 # cluster ne se reforme pas.
 #
-# Le registry ne vit PAS dans ces VMs : il tourne sur le poste hote
-# (scripts/registry-up.sh), joignable depuis les VMs en 192.168.56.1.
+# Registry : conteneur SIMPLE sur nebula-manager (pas un service Swarm),
+# joignable par les trois VMs sous le nom manager:5000 (make registry).
+# Chaque VM connait les trois noms : nebula-manager/manager, etc.
 # ===========================================================================
 
 NODES = {
-  "nebula-manager" => { ip: "192.168.56.120", mem: 2048 },
-  "nebula-worker1" => { ip: "192.168.56.121", mem: 2560 },   # porte la base
-  "nebula-worker2" => { ip: "192.168.56.122", mem: 2560 },   # porte le bus
+  "nebula-manager" => { ip: "192.168.56.120", mem: 2048, alias: "manager" },   # construit, pousse, heberge le registry
+  "nebula-worker1" => { ip: "192.168.56.121", mem: 2560, alias: "worker1" },   # porte la base
+  "nebula-worker2" => { ip: "192.168.56.122", mem: 2560, alias: "worker2" },   # porte le bus
 }
-REGISTRY_HOST_IP = "192.168.56.1"   # le poste, vu depuis le reseau host-only
+# Lignes /etc/hosts communes aux trois VMs : "ip nom alias;ip nom alias;..."
+HOSTS = NODES.map { |name, n| "#{n[:ip]}  #{name} #{n[:alias]}" }.join(";")
 
 Vagrant.configure("2") do |config|
   config.vm.box = "ubuntu/jammy64"
@@ -51,7 +53,7 @@ Vagrant.configure("2") do |config|
 
       node.vm.provision "docker", type: "shell",
                         path: "infra/provision-noeud.sh",
-                        args: [n[:ip], REGISTRY_HOST_IP]
+                        args: [n[:ip], HOSTS]
     end
   end
 end

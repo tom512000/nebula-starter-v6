@@ -8,7 +8,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 TAG=${1:?usage : deploy.sh <vX.Y.Z | sha-xxxxxxx>}
-export REGISTRY=${REGISTRY:-registry.local:5000} TAG
+export REGISTRY=${REGISTRY:-manager:5000} TAG
 die() { echo "!! $*" >&2; exit 1; }
 
 [[ $TAG =~ ^(v[0-9]+\.[0-9]+\.[0-9]+|sha-[0-9a-f]{7})$ ]] || die "tag invalide : $TAG (latest est interdit)"

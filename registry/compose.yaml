@@ -1,19 +1,24 @@
 # ===========================================================================
-# Registry Nebula : HORS du cluster, sur le poste qui heberge les VMs.
+# Registry Nebula : un CONTENEUR SIMPLE sur nebula-manager, PAS un service Swarm.
 #
-#   bash scripts/registry-up.sh        # genere les identifiants puis demarre
+#   make registry          (depuis le poste : genere les identifiants, demarre,
+#                           connecte le manager)
 #
-# Pourquoi hors cluster : pour redemarrer le cluster il faut tirer les images,
-# et pour tirer les images il faudrait que le cluster tourne. Le registry est
-# une dependance d'infrastructure : il vit a cote.
-# Les VMs le joignent en registry.local:5000 (= 192.168.56.1, /etc/hosts).
+# Pourquoi pas un service Swarm : pour redemarrer le cluster il faut tirer les
+# images, et pour tirer les images il faudrait que le cluster tourne. Ce
+# conteneur est relance par le daemon Docker du manager (restart: always) des
+# le demarrage de la VM, sans attendre le Swarm.
+#
+# Les trois VMs le joignent sous le nom manager:5000 (/etc/hosts, provisionnement).
+# Le nom est resolu par la machine QUI TIRE : jamais localhost:5000, qui sur
+# un worker designerait... le worker lui-meme.
 # ===========================================================================
 name: nebula-registry
 
 services:
   registry:
     image: registry:3
-    restart: unless-stopped       # revient avec Docker Desktop
+    restart: always
     ports:
       - "5000:5000"
     environment:
@@ -24,8 +29,9 @@ services:
       REGISTRY_STORAGE_DELETE_ENABLED: "true"
     volumes:
       - registry_data:/var/lib/registry
-      # htpasswd genere par registry-up.sh dans .secrets/ (hors Git).
-      - ../.secrets/registry-htpasswd:/auth/htpasswd:ro
+      # Copie LOCALE au manager (pas /vagrant) : au redemarrage de la VM, le
+      # daemon relance ce conteneur avant que Vagrant ait monte /vagrant.
+      - /etc/nebula-registry/htpasswd:/auth/htpasswd:ro
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:5000/v2/"]
       interval: 15s
