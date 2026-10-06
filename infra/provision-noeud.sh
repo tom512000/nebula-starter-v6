@@ -40,18 +40,31 @@ for l in "${LIGNES[@]}"; do echo "$l  # nebula" >> /etc/hosts; done
 
 # insecure-registries : le registry tourne en HTTP (authentifie, non chiffre).
 # Sans cette ligne : "http: server gave HTTP response to HTTPS client".
+# registry-mirrors : les trois VMs sortent par l'IP publique du poste ; Docker
+# Hub limite les telechargements anonymes et a repondu "429 Too Many Requests"
+# pendant un build (constate). mirror.gcr.io sert les images Docker Hub sans
+# cette limite ; en cas d'echec du miroir, le daemon retombe sur Docker Hub.
 # log-driver local + rotation : sans rotation, les journaux remplissent le
 # disque de la VM en quelques jours de TP.
 mkdir -p /etc/docker
 cat > /etc/docker/daemon.json <<JSON
 {
   "insecure-registries": ["manager:5000"],
+  "registry-mirrors": ["https://mirror.gcr.io"],
   "log-driver": "local",
   "log-opts": { "max-size": "10m", "max-file": "3" }
 }
 JSON
 systemctl enable docker >/dev/null 2>&1
-systemctl restart docker
+# Premier passage : redemarrage (le pilote de journaux ne se recharge pas).
+# Ensuite : simple rechargement (registres et miroirs se rechargent a chaud).
+# Un redemarrage du daemon d'un noeud deja dans le Swarm a fait perdre aux
+# autres noeuds l'entree DNS d'un service (constate : "ENOTFOUND bus").
+if [ "$(docker info --format '{{.LoggingDriver}}' 2>/dev/null)" = local ]; then
+  systemctl reload docker
+else
+  systemctl restart docker
+fi
 
 # Le manager construit les images depuis le depot monte en /vagrant (dossier
 # Windows) : Git doit l'accepter malgre un proprietaire different.
