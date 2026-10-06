@@ -19,7 +19,7 @@ SUR_MANAGER = vagrant ssh nebula-manager -c 'cd /vagrant && $(1)' 2>&1 | tr -d '
               | sed -E '/^(Connection to .* closed\.|overall progress|verify: Waiting|[0-9]+\/[0-9]+: *$$)/d'
 
 .DEFAULT_GOAL := help
-.PHONY: registry-preuve help dev dev-down cluster cluster-stop cluster-start cluster-detruire noeuds \
+.PHONY: demo-version demo-pannes demo-charge registry-preuve help dev dev-down cluster cluster-stop cluster-start cluster-detruire noeuds \
         registry secrets edge admin pipeline deploy etat logs smoke scale rollback \
         backup restore service retirer charge
 
@@ -89,3 +89,11 @@ retirer: ## Retire la stack applicative (volumes conserves)
 	$(call SUR_MANAGER,docker stack rm nebula)
 charge: ## Charge continue + bilan (codes HTTP, versions). D=120 secondes
 	bash scripts/charge.sh $(or $(D),60)
+
+# --- Demonstrations : Swarm au travail, sous requetes reelles ----------------
+demo-version: ## Demo : changement de version sans coupure, rollback, version cassee refusee
+	bash scripts/demo/demo-version.sh $(CIBLE)
+demo-pannes: ## Demo : un conteneur tue puis la base tuee, Swarm repare seul
+	bash scripts/demo/demo-pannes.sh
+demo-charge: ## Demo : 3 -> 6 copies, file de 20 messages videe par 2 puis 4 workers
+	bash scripts/demo/demo-charge.sh

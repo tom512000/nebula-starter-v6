@@ -38,6 +38,21 @@ au fichier hosts.
 
 `make` seul affiche toutes les commandes.
 
+### Voir Swarm au travail (démonstrations)
+
+Trois scripts montrent Swarm en action **pendant que de vraies requêtes tournent**. Une
+ligne s'affiche toutes les ~6 s : les versions qui ont répondu, les erreurs, et ce que fait
+Swarm. Chaque démo remet le cluster dans son état initial à la fin.
+
+| Commande | Ce qu'on voit | Durée | Mesuré le 6 oct. |
+|---|---|---|---|
+| `make demo-version` | comptes change de version, une copie à la fois ; retour arrière manuel ; une version **cassée** (v1.3.1) annulée **seule** par Swarm | ~4 min | 72 requêtes, 0 erreur ; rollback auto en 30 s |
+| `make demo-pannes` | un conteneur tué (`docker kill`) remplacé ; la **base** tuée, relancée sur sa machine, données intactes | ~1 min | copie remplacée en 16 s ; base revenue en 23 s |
+| `make demo-charge` | comptes de 3 à 6 copies (charge répartie) ; 20 publications traitées par 2 puis 4 workers | ~4 min | 6 × 5 réponses sur 30 ; file vidée en 21 s puis 10 s |
+
+Réglages : `PAUSE=0` enchaîne sans pause, `ETAPES="1 3"` ne joue que certaines étapes,
+`make demo-version CIBLE=v1.4.0` choisit la version visée. Journal de chaque démo dans `logs/`.
+
 ---
 
 ## Architecture
