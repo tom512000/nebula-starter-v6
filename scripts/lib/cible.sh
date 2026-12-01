@@ -13,7 +13,7 @@ if [ -f "$RACINE/cluster.conf" ]; then
   done < "$RACINE/cluster.conf"
   unset _k _v
 fi
-export CIBLE=${CIBLE:-proxmox}
+export CIBLE=${CIBLE:-vagrant}
 
 case "$CIBLE" in
   vagrant)

@@ -8,7 +8,7 @@ progressives, retour arrière, registry, livraison automatisée et procédures.
 |---|---|
 | **README.md** (ce fichier) | Architecture, choix, flux, hypothèses et limites |
 | [PROCEDURES.md](PROCEDURES.md) | Les cinq procédures d'exploitation (10 lignes max chacune) |
-| [docs/CONSTRUCTION-CLUSTER.md](docs/CONSTRUCTION-CLUSTER.md) | Recréer les trois VMs Proxmox et le cluster depuis zéro (annexe D) |
+| [docs/CONSTRUCTION-CLUSTER.md](docs/CONSTRUCTION-CLUSTER.md) | Variante Proxmox (annexe D) : recréer les trois VMs et le cluster |
 | [docs/PREUVES.md](docs/PREUVES.md) | Les dix scénarios de vérification, joués, avec leurs sorties |
 
 ---
@@ -19,8 +19,8 @@ Deux cibles, choisies dans [cluster.conf](cluster.conf) (seul fichier à adapter
 
 | Cible | Machines | Usage |
 |---|---|---|
-| `CIBLE=proxmox` (défaut) | 3 VMs **Debian 13** du Proxmox de l'école, `manager` / `worker1` / `worker2`, adresses fixes (annexe D) | soutenance |
-| `CIBLE=vagrant` | 3 VMs VirtualBox Ubuntu sur le poste (`Vagrantfile`) | répétition ; les preuves actuelles y ont été jouées |
+| `CIBLE=vagrant` (défaut) | 3 VMs VirtualBox Ubuntu sur le poste (`Vagrantfile`), adresses fixes 192.168.56.120-122 | **cluster testé** : preuves et soutenance |
+| `CIBLE=proxmox` | 3 VMs **Debian 13** du Proxmox de l'école, `manager` / `worker1` / `worker2` (annexe D) | variante fournie (préparation des VMs, accès ssh, synchronisation du dépôt), **non jouée** |
 
 Prérequis sur le poste : Git Bash (ou Linux), `make`, `ssh`. **Docker n'est pas nécessaire
 sur le poste** : on construit et on publie sur le manager. Les commandes se lancent **depuis
@@ -28,8 +28,7 @@ le poste, à la racine du dépôt** ; sur Proxmox, le commit courant est poussé
 sur le manager avant chaque opération (`make sync`).
 
 ```bash
-# VMs prêtes : voir docs/CONSTRUCTION-CLUSTER.md (make preparer, make verifier)
-make cluster                 # Swarm + labels (vagrant : crée aussi les VMs)
+make cluster                 # 3 VMs + Docker + Swarm + labels        (~15 min)
 make registry                # registry manager:5000, conteneur simple (~1 min)
 make secrets                 # secrets générés hors Git → Swarm
 make edge                    # point d'entrée Traefik
@@ -70,7 +69,7 @@ Réglages : `PAUSE=0` enchaîne sans pause, `ETAPES="1 3"` ne joue que certaines
 flowchart LR
   client([Poste / client]) -- ":80 seul port publié" --> T
 
-  subgraph cluster[Cluster Swarm : 3 VMs Debian 13 - Proxmox]
+  subgraph cluster[Cluster Swarm : 3 VMs VirtualBox]
     subgraph edge_public[réseau edge_public]
       T[edge : Traefik<br/>1 par nœud, mode global]
       C[comptes ×3]
@@ -79,9 +78,9 @@ flowchart LR
       A[admin : Portainer]
     end
     subgraph interne[réseau interne : internal, jamais exposé]
-      DB[(db : PostgreSQL 18<br/>worker1)]
+      DB[(db : PostgreSQL 18<br/>nebula-worker1)]
       R[(cache : Redis 7.4)]
-      B[(bus : RabbitMQ 4.3<br/>worker1)]
+      B[(bus : RabbitMQ 4.3<br/>nebula-worker2)]
     end
     SP[socket-proxy<br/>API Docker lecture seule<br/>manager]
   end
@@ -149,10 +148,9 @@ l'edge ne sont modifiés (preuve : scénario 10, 3 min 58).
 Le quorum Raft exige une majorité de managers : 3 managers tolèrent la perte d'un seul,
 1 manager n'en tolère aucune. Le choix est **1 manager** pour trois raisons :
 
-- les trois VMs tournent sur **un même hyperviseur** (Proxmox de l'école, ou le poste en
-  répétition). Trois managers n'apporteraient aucune vraie tolérance aux pannes (même hôte,
-  même alimentation), mais tripleraient la consommation du plan de contrôle, sur des VMs
-  de 1 Go ;
+- les trois VMs tournent sur **un même hyperviseur** (le poste ; le Proxmox de l'école dans
+  la variante). Trois managers n'apporteraient aucune vraie tolérance aux pannes (même hôte,
+  même alimentation), mais tripleraient la consommation du plan de contrôle ;
 - la perte du manager n'arrête pas le service : les tâches continuent de tourner et de
   servir ; seul l'ordonnancement s'arrête (mesuré lors du TP ArenaStack, même topologie :
   82 requêtes sur 82 servies pendant l'arrêt du manager) ;
@@ -163,16 +161,14 @@ En production, sur des machines séparées : **3 managers** (jamais 2, jamais 1)
 
 ### Placement
 
-| Nœud (Proxmox) | Taille | Label | Porte |
+| Nœud | IP | Label | Porte |
 |---|---|---|---|
-| manager | 1 vCPU, 1 Go | — | manager, **registry** (hors Swarm), build, socket-proxy, Portainer, sans-état |
-| worker1 | 1 vCPU, 2 Go | `db=true bus=true` | **base** et **bus** (volumes locaux), cache |
-| worker2 | 1 vCPU, 1 Go | — | sans-état |
+| nebula-manager | 192.168.56.120 | — | manager, **registry** (hors Swarm), build, socket-proxy, Portainer, sans-état |
+| nebula-worker1 | 192.168.56.121 | `db=true` | **base** (volume local), cache |
+| nebula-worker2 | 192.168.56.122 | `bus=true` | **bus** (volume local), sans-état |
 
-Conforme à l'annexe D : worker1 est plus grosse parce qu'elle porte PostgreSQL et
-RabbitMQ (en dessous de 1,5 Go, RabbitMQ bloque la file). En répétition Vagrant
-(`nebula-manager/worker1/worker2`, 192.168.56.120-122), le bus est sur worker2 (`bus=true`) :
-les labels viennent de `cluster.conf`, la stack ne change pas.
+Variante Proxmox (annexe D) : worker1 (2 Go) porte la base **et** le bus (`db=true bus=true`),
+manager et worker2 ont 1 Go. Les labels viennent de `cluster.conf`, la stack ne change pas.
 
 Les volumes Swarm sont **locaux au nœud** : la base et le bus sont épinglés sur le nœud
 de leur volume, sinon une tâche replanifiée ailleurs repartirait sur un volume vide.
@@ -291,9 +287,8 @@ corrompraient les données.
 
 | Limite | Conséquence | Pour aller plus loin |
 |---|---|---|
-| Preuves jouées sur le cluster de **répétition VirtualBox** | Les chiffres de [docs/PREUVES.md](docs/PREUVES.md) viennent de VirtualBox | `make preuves` et les démos rejouent les scénarios sur Proxmox (`docs/preuves/proxmox/`) |
-| Manager de **1 Go** (annexe D) qui construit et analyse les images | Build et Trivy lents, appui sur le swap | Builder sur une machine dédiée |
-| **VirtualBox sous Hyper-V** (répétition) : mode NEM, plus lent et instable | Une VM s'est **figée** pendant les essais (retour automatique en 205 s après reset) | Sans objet sur Proxmox |
+| Variante **Proxmox** (annexe D) **non jouée** | Préparation des VMs, accès ssh, synchronisation du dépôt et arrêt par l'API écrits mais jamais exécutés | `make preparer`, `make verifier`, puis `make preuves` (`docs/preuves/proxmox/`) |
+| **VirtualBox sous Hyper-V** (Docker Desktop/WSL2 actif) : mode NEM, plus lent et instable | Une VM s'est **figée** pendant les essais (retour automatique en 205 s après reset) | Désactiver Hyper-V, ou la variante Proxmox |
 | Registry **sur le manager** | Manager arrêté = plus de nouvelles images à tirer (les tâches en cours continuent ; l'ordonnancement est de toute façon arrêté) | Registry sur une 4ᵉ machine, ou miroir sur un worker |
 | Une seule instance de **base** et de **bus**, sur volume local | Perte du nœud = service dégradé jusqu'à son retour (hors périmètre : HA du plan de données) | Réplication PostgreSQL, quorum queues RabbitMQ sur 3 nœuds |
 | `publications` n'écoute qu'**après** s'être connecté au bus | Bus absent = publications indisponible, **lecture comprise** | Démarrer sans le bus et publier quand il revient (évolution applicative) |
@@ -334,8 +329,8 @@ corrompraient les données.
 
 ```
 cluster.conf                 description du cluster (cible, adresses, labels)
-infra/debian/                preparation d'une VM Debian 13 Proxmox (annexe D)
-Vagrantfile, infra/          VMs de repetition VirtualBox et leur provisionnement
+Vagrantfile, infra/          les 3 VMs VirtualBox et leur provisionnement
+infra/debian/                variante Proxmox : preparation d'une VM Debian 13 (annexe D)
 registry/                    registry manager:5000, conteneur simple (compose, hors Swarm)
 swarm/stack.nebula.yml       LA stack : 6 services + réseaux, volumes, secrets, configs
 swarm/stack.edge.yml         point d'entrée (Traefik + socket-proxy)

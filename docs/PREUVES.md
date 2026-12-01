@@ -1,8 +1,8 @@
 # Nebula — les dix scénarios de vérification
 
-> **Cible.** Les preuves ci-dessous ont été jouées sur le cluster de **répétition VirtualBox**
-> (`CIBLE=vagrant`). Sur le Proxmox de l'école (annexe D), elles se rejouent avec les mêmes
-> commandes : `make preuves` (S1, S4, S5, S6, registry → `docs/preuves/proxmox/`),
+> **Cible.** Les preuves ci-dessous ont été jouées sur le cluster **VirtualBox** du projet
+> (`CIBLE=vagrant`), celui de la soutenance. La variante Proxmox (annexe D) n'a pas été jouée ;
+> elle se rejouerait avec les mêmes commandes : `make preuves` (S1, S4, S5, S6, registry → `docs/preuves/proxmox/`),
 > `make cluster-stop` / `make cluster-start` (S2), `make retirer && make deploy` (S3),
 > `make demo-version` (S7, S8), `make demo-pannes` et `make restore` (S9), `make service` (S10).
 > Différence de placement attendue sur Proxmox : base **et** bus sur worker1.

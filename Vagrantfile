@@ -1,7 +1,7 @@
 # -*- mode: ruby -*-
-# Cluster de REPETITION locale : 3 VMs VirtualBox (CIBLE=vagrant).
-# La soutenance se fait sur le Proxmox de l'ecole (docs/CONSTRUCTION-CLUSTER.md).
-#   CIBLE=vagrant make cluster
+# Le cluster du projet : 3 VMs VirtualBox (CIBLE=vagrant, cible par defaut).
+# Variante Proxmox (annexe D) : docs/CONSTRUCTION-CLUSTER.md.
+#   make cluster
 # Adresses fixes sur un reseau host-only : le Swarm memorise l'adresse annoncee.
 
 NODES = {

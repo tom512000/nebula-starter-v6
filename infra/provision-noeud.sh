@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Provisionnement d'un noeud VAGRANT (repetition locale). Proxmox : infra/debian/.
+# Provisionnement d'un noeud Vagrant (cluster du projet). Proxmox : infra/debian/.
 #   provision-noeud.sh <IP_DU_NOEUD> "<ip nom alias>;<ip nom alias>;..."
 # Idempotent : "vagrant provision" le rejoue sans casser le Swarm.
 set -euo pipefail

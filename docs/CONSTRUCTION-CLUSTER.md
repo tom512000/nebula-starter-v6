@@ -1,6 +1,9 @@
-# Nebula — construire les trois machines et le cluster depuis zéro
+# Nebula — variante Proxmox (annexe D)
 
-Cible : le **Proxmox de l'école**, Debian 13 en installation minimale (annexe D).
+> **Statut : fournie, non jouée.** Le cluster du projet, des preuves et de la soutenance est
+> le cluster VirtualBox (`CIBLE=vagrant`, `make cluster`). Cette variante décrit le même
+> cluster sur le **Proxmox de l'école**, Debian 13 en installation minimale ; ses scripts
+> n'ont pas été exécutés sur un Proxmox réel. Pour l'utiliser : `CIBLE=proxmox` dans `cluster.conf`.
 Toutes les commandes `make` se lancent **depuis le poste**, à la racine du dépôt (Git Bash).
 
 ## 0. Renseigner `cluster.conf`
@@ -17,7 +20,7 @@ d'administration (il doit contenir l'adresse du poste). C'est le seul fichier à
 ## 1. La première VM, sur Proxmox
 
 1. ISO **Debian 13 « Trixie » netinst amd64**. Disque SCSI, contrôleur **VirtIO SCSI**, carte réseau sur le pont de l'école.
-2. Options de la VM : cocher **« Agent QEMU »**. C'est ce qui permet l'arrêt propre en soutenance.
+2. Options de la VM : cocher **« Agent QEMU »**. C'est ce qui permet l'arrêt propre depuis Proxmox.
 3. Installation de Debian :
    - laisser le **mot de passe root vide** : `sudo` est alors installé et le compte créé (`nebula`) est dans le groupe `sudo` ;
    - sélection des logiciels : **uniquement « serveur SSH » et « utilitaires usuels du système »** ;
@@ -93,7 +96,7 @@ Facultatif : pour piloter les VMs par l'API, créer un jeton API Proxmox (droit 
 le copier dans `.secrets/proxmox_token` (`USER@REALM!ID=SECRET`), puis renseigner
 `PROXMOX_URL`, `PROXMOX_NOEUD` et `VMID_*` dans `cluster.conf`.
 
-## Répétition locale (VirtualBox)
+## Cluster VirtualBox (cible par défaut)
 
-`CIBLE=vagrant make cluster` crée les trois VMs du `Vagrantfile` (Ubuntu, 192.168.56.120-122).
-Toutes les autres commandes fonctionnent à l'identique avec `CIBLE=vagrant`.
+`make cluster` crée les trois VMs du `Vagrantfile` (Ubuntu, 192.168.56.120-122) et forme le
+Swarm. Toutes les autres commandes sont les mêmes.
