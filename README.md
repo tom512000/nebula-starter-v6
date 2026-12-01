@@ -8,19 +8,28 @@ progressives, retour arrière, registry, livraison automatisée et procédures.
 |---|---|
 | **README.md** (ce fichier) | Architecture, choix, flux, hypothèses et limites |
 | [PROCEDURES.md](PROCEDURES.md) | Les cinq procédures d'exploitation (10 lignes max chacune) |
+| [docs/CONSTRUCTION-CLUSTER.md](docs/CONSTRUCTION-CLUSTER.md) | Recréer les trois VMs Proxmox et le cluster depuis zéro (annexe D) |
 | [docs/PREUVES.md](docs/PREUVES.md) | Les dix scénarios de vérification, joués, avec leurs sorties |
 
 ---
 
 ## Démarrage depuis zéro
 
-Prérequis sur le poste : Windows + Git Bash (ou Linux), VirtualBox 7.2, Vagrant 2.4,
-`make`. Environ 8 Go de RAM libres. **Docker n'est pas nécessaire sur le poste** : on
-construit et on publie sur la VM manager. Toutes les commandes se lancent **depuis le
-poste, à la racine du dépôt**.
+Deux cibles, choisies dans [cluster.conf](cluster.conf) (seul fichier à adapter) :
+
+| Cible | Machines | Usage |
+|---|---|---|
+| `CIBLE=proxmox` (défaut) | 3 VMs **Debian 13** du Proxmox de l'école, `manager` / `worker1` / `worker2`, adresses fixes (annexe D) | soutenance |
+| `CIBLE=vagrant` | 3 VMs VirtualBox Ubuntu sur le poste (`Vagrantfile`) | répétition ; les preuves actuelles y ont été jouées |
+
+Prérequis sur le poste : Git Bash (ou Linux), `make`, `ssh`. **Docker n'est pas nécessaire
+sur le poste** : on construit et on publie sur le manager. Les commandes se lancent **depuis
+le poste, à la racine du dépôt** ; sur Proxmox, le commit courant est poussé dans `~/nebula`
+sur le manager avant chaque opération (`make sync`).
 
 ```bash
-make cluster                 # 3 VMs + Docker + Swarm + labels        (~15 min)
+# VMs prêtes : voir docs/CONSTRUCTION-CLUSTER.md (make preparer, make verifier)
+make cluster                 # Swarm + labels (vagrant : crée aussi les VMs)
 make registry                # registry manager:5000, conteneur simple (~1 min)
 make secrets                 # secrets générés hors Git → Swarm
 make edge                    # point d'entrée Traefik
@@ -32,8 +41,8 @@ make smoke                   # vérification de bout en bout
 ```
 
 Accès depuis le poste (sans modifier le fichier hosts, qui demanderait les droits admin) :
-`curl --resolve nebula.local:80:192.168.56.120 http://nebula.local/api/fil`.
-Pour un navigateur, ajouter `192.168.56.120 nebula.local admin.nebula.local traefik.nebula.local`
+`curl --resolve nebula.local:80:<MANAGER_IP> http://nebula.local/api/fil`.
+Pour un navigateur, ajouter `<MANAGER_IP> nebula.local admin.nebula.local traefik.nebula.local`
 au fichier hosts.
 
 `make` seul affiche toutes les commandes.
@@ -51,7 +60,7 @@ Swarm. Chaque démo remet le cluster dans son état initial à la fin.
 | `make demo-charge` | comptes de 3 à 6 copies (charge répartie) ; 20 publications traitées par 2 puis 4 workers | ~4 min | 6 × 5 réponses sur 30 ; file vidée en 21 s puis 10 s |
 
 Réglages : `PAUSE=0` enchaîne sans pause, `ETAPES="1 3"` ne joue que certaines étapes,
-`make demo-version CIBLE=v1.4.0` choisit la version visée. Journal de chaque démo dans `logs/`.
+`make demo-version VISEE=v1.4.0` choisit la version visée (`CASSEE=` la version défectueuse). Journal de chaque démo dans `logs/`.
 
 ---
 
@@ -61,7 +70,7 @@ Réglages : `PAUSE=0` enchaîne sans pause, `ETAPES="1 3"` ne joue que certaines
 flowchart LR
   client([Poste / client]) -- ":80 seul port publié" --> T
 
-  subgraph cluster[Cluster Swarm : 3 VMs VirtualBox]
+  subgraph cluster[Cluster Swarm : 3 VMs Debian 13 - Proxmox]
     subgraph edge_public[réseau edge_public]
       T[edge : Traefik<br/>1 par nœud, mode global]
       C[comptes ×3]
@@ -70,15 +79,15 @@ flowchart LR
       A[admin : Portainer]
     end
     subgraph interne[réseau interne : internal, jamais exposé]
-      DB[(db : PostgreSQL 18<br/>nebula-worker1)]
+      DB[(db : PostgreSQL 18<br/>worker1)]
       R[(cache : Redis 7.4)]
-      B[(bus : RabbitMQ 4.3<br/>nebula-worker2)]
+      B[(bus : RabbitMQ 4.3<br/>worker1)]
     end
     SP[socket-proxy<br/>API Docker lecture seule<br/>manager]
   end
 
-  REG[(registry:3 · manager:5000<br/>conteneur simple sur nebula-manager<br/>PAS un service Swarm)]
-  BUILD[build + push<br/>sur nebula-manager]
+  REG[(registry:3 · manager:5000<br/>conteneur simple sur le manager<br/>PAS un service Swarm)]
+  BUILD[build + push<br/>sur le manager]
   BUILD -- "push" --> REG
 
   T -- "/api/comptes" --> C
@@ -140,9 +149,10 @@ l'edge ne sont modifiés (preuve : scénario 10, 3 min 58).
 Le quorum Raft exige une majorité de managers : 3 managers tolèrent la perte d'un seul,
 1 manager n'en tolère aucune. Le choix est **1 manager** pour trois raisons :
 
-- les trois VMs tournent sur **un seul poste**. Trois managers n'apporteraient aucune vraie
-  tolérance aux pannes (même alimentation, même hyperviseur), mais tripleraient la
-  consommation du plan de contrôle ;
+- les trois VMs tournent sur **un même hyperviseur** (Proxmox de l'école, ou le poste en
+  répétition). Trois managers n'apporteraient aucune vraie tolérance aux pannes (même hôte,
+  même alimentation), mais tripleraient la consommation du plan de contrôle, sur des VMs
+  de 1 Go ;
 - la perte du manager n'arrête pas le service : les tâches continuent de tourner et de
   servir ; seul l'ordonnancement s'arrête (mesuré lors du TP ArenaStack, même topologie :
   82 requêtes sur 82 servies pendant l'arrêt du manager) ;
@@ -153,15 +163,21 @@ En production, sur des machines séparées : **3 managers** (jamais 2, jamais 1)
 
 ### Placement
 
-| Nœud | IP | Label | Porte |
+| Nœud (Proxmox) | Taille | Label | Porte |
 |---|---|---|---|
-| nebula-manager | 192.168.56.120 | — | manager, **registry** (hors Swarm), build, socket-proxy, Portainer, sans-état |
-| nebula-worker1 | 192.168.56.121 | `db=true` | **base** (volume local), cache |
-| nebula-worker2 | 192.168.56.122 | `bus=true` | **bus** (volume local), sans-état |
+| manager | 1 vCPU, 1 Go | — | manager, **registry** (hors Swarm), build, socket-proxy, Portainer, sans-état |
+| worker1 | 1 vCPU, 2 Go | `db=true bus=true` | **base** et **bus** (volumes locaux), cache |
+| worker2 | 1 vCPU, 1 Go | — | sans-état |
+
+Conforme à l'annexe D : worker1 est plus grosse parce qu'elle porte PostgreSQL et
+RabbitMQ (en dessous de 1,5 Go, RabbitMQ bloque la file). En répétition Vagrant
+(`nebula-manager/worker1/worker2`, 192.168.56.120-122), le bus est sur worker2 (`bus=true`) :
+les labels viennent de `cluster.conf`, la stack ne change pas.
 
 Les volumes Swarm sont **locaux au nœud** : la base et le bus sont épinglés sur le nœud
 de leur volume, sinon une tâche replanifiée ailleurs repartirait sur un volume vide.
-Les services sans état évitent le nœud de la base (scénario 5).
+Les services sans état évitent le nœud de la base (scénario 5) : ils se répartissent sur le
+manager et worker2.
 
 ### Réseaux et exposition
 
@@ -195,16 +211,16 @@ Les services sans état évitent le nœud de la base (scénario 5).
 Organisation conforme à l'aide-mémoire « Le registry et la chaîne d'images » :
 
 ```
- 1. build (nebula-manager)  ──►  2. push manager:5000  ──►  3. pull par les 3 VMs
-    code dans /vagrant           registry:3, conteneur       manager:5000/nebula-xxx:vX.Y.Z
+ 1. build (manager)         ──►  2. push manager:5000  ──►  3. pull par les 3 VMs
+    code dans ~/nebula           registry:3, conteneur       manager:5000/nebula-xxx:vX.Y.Z
                                  simple, PAS un service Swarm
 ```
 
-- **Où :** `registry:3` tourne sur **nebula-manager**, en **conteneur simple** relancé par le
+- **Où :** `registry:3` tourne sur le **manager**, en **conteneur simple** relancé par le
   daemon (`restart: always`) ([registry/compose.yaml](registry/compose.yaml)). Ce n'est pas un
   service Swarm : pour redémarrer le cluster il faut tirer les images, et pour tirer les images
   il faudrait que le cluster tourne. Le conteneur revient avec la VM, avant même le Swarm.
-- **Qui construit :** le manager, qui a le code (`/vagrant`). Les workers ne construisent
+- **Qui construit :** le manager, qui a le code (`~/nebula`, poussé par `make sync` ; `/vagrant` en répétition). Le contexte de build est extrait du commit (`git archive`). Les workers ne construisent
   jamais, ils tirent. Le poste n'a plus besoin de Docker.
 - **Le nom de l'image contient l'adresse du registry** : `manager:5000/nebula-comptes:v1.5.0`.
   Ce nom est résolu par la machine **qui tire**. Les trois VMs ont `manager` dans `/etc/hosts`
@@ -231,7 +247,7 @@ Organisation conforme à l'aide-mémoire « Le registry et la chaîne d'images �
 
 ```
 make pipeline VERSION=vX.Y.Z           make deploy TAG=vX.Y.Z | sha-xxxxxxx
-(s'exécute sur nebula-manager)         (s'exécute sur nebula-manager)
+(s'exécute sur le manager)          (s'exécute sur le manager)    
 ┌────────────────────────────────┐     ┌──────────────────────────────────────┐
 │ arbre Git propre exigé         │     │ image publiée ? (sinon refus)        │
 │ tag déjà publié ? → refus      │ ──► │ docker stack deploy --prune          │
@@ -275,7 +291,9 @@ corrompraient les données.
 
 | Limite | Conséquence | Pour aller plus loin |
 |---|---|---|
-| **VirtualBox sous Hyper-V** (Docker Desktop/WSL2 actif) : mode NEM, plus lent et instable | Démarrage de VM lent ; une VM s'est **figée** pendant les essais (incident documenté, retour automatique en 205 s après reset) | Le projet n'a plus besoin de Docker Desktop : on peut désactiver Hyper-V pour la soutenance |
+| Preuves jouées sur le cluster de **répétition VirtualBox** | Les chiffres de [docs/PREUVES.md](docs/PREUVES.md) viennent de VirtualBox | `make preuves` et les démos rejouent les scénarios sur Proxmox (`docs/preuves/proxmox/`) |
+| Manager de **1 Go** (annexe D) qui construit et analyse les images | Build et Trivy lents, appui sur le swap | Builder sur une machine dédiée |
+| **VirtualBox sous Hyper-V** (répétition) : mode NEM, plus lent et instable | Une VM s'est **figée** pendant les essais (retour automatique en 205 s après reset) | Sans objet sur Proxmox |
 | Registry **sur le manager** | Manager arrêté = plus de nouvelles images à tirer (les tâches en cours continuent ; l'ordonnancement est de toute façon arrêté) | Registry sur une 4ᵉ machine, ou miroir sur un worker |
 | Une seule instance de **base** et de **bus**, sur volume local | Perte du nœud = service dégradé jusqu'à son retour (hors périmètre : HA du plan de données) | Réplication PostgreSQL, quorum queues RabbitMQ sur 3 nœuds |
 | `publications` n'écoute qu'**après** s'être connecté au bus | Bus absent = publications indisponible, **lecture comprise** | Démarrer sans le bus et publier quand il revient (évolution applicative) |
@@ -315,7 +333,9 @@ corrompraient les données.
 ## Arborescence
 
 ```
-Vagrantfile, infra/          les 3 VMs et leur provisionnement
+cluster.conf                 description du cluster (cible, adresses, labels)
+infra/debian/                preparation d'une VM Debian 13 Proxmox (annexe D)
+Vagrantfile, infra/          VMs de repetition VirtualBox et leur provisionnement
 registry/                    registry manager:5000, conteneur simple (compose, hors Swarm)
 swarm/stack.nebula.yml       LA stack : 6 services + réseaux, volumes, secrets, configs
 swarm/stack.edge.yml         point d'entrée (Traefik + socket-proxy)
@@ -323,6 +343,7 @@ swarm/stack.admin.yml        Portainer
 swarm/bus/entrypoint.sh      démarrage du bus (secret, file d'erreurs)
 swarm/modele-service.yml.tpl modèle d'un service ajouté (scénario 10)
 swarm/services/              services ajoutés (un fichier chacun)
+scripts/lib/cible.sh         acces aux noeuds (ssh Proxmox ou vagrant ssh)
 scripts/                     cluster, registry, secrets, pipeline, déploiement,
                              état, sauvegarde/restauration, smoke, charge
 services/                    code de référence (comptes, publications, worker-medias)
