@@ -1,14 +1,13 @@
-# --- Secrets : JAMAIS dans Git (critere eliminatoire) -----------------------
-# Les valeurs sont generees par scripts/secrets.sh et vivent ici, hors depot,
-# puis dans le Raft du Swarm (docker secret).
+# Secrets : jamais dans Git (critere eliminatoire)
 .secrets/
 *.env
 !*.env.example
 
-# --- Etat local -------------------------------------------------------------
+# Etat local
 .vagrant/
 backups/
 node_modules/
 npm-debug.log*
 .DS_Store
 logs/
+docs/preuves/*/*.tmp
