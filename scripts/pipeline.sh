@@ -1,42 +1,35 @@
 #!/usr/bin/env bash
-# Chaine d'integration Nebula : construit, analyse, tague, publie. NE DEPLOIE PAS.
-#   make pipeline VERSION=v1.0.0     (depuis le poste ; s execute SUR LE MANAGER)
-#
-# Ou construire : sur nebula-manager. C est lui qui a le code (/vagrant) et qui
-# pousse ; les workers ne construisent jamais, ils tirent (aide-memoire, p. 1).
-#
-# Regles appliquees :
-#   - on ne publie que du code COMMITE : le tag sha-<commit> doit designer
-#     exactement ce qui a ete construit ;
-#   - deux tags par image : vX.Y.Z (lisible) et sha-<commit> (tracable) ;
-#     jamais latest ;
-#   - un tag de version deja publie ne se reecrit pas (tags immuables) ;
-#   - analyse de vulnerabilites BLOQUANTE (CRITICAL corrigeables) avant push ;
-#   - le deploiement (scripts/deploy.sh) reutilise ces images bit pour bit.
+# Integration : construit, analyse, tague, publie. Ne deploie pas. S'execute sur le manager.
+#   make pipeline VERSION=v1.0.0 [REF=<commit|branche>]
+# Regles : code commite, tags vX.Y.Z + sha-<commit> (jamais latest), tag publie
+# jamais reecrit, Trivy bloquant (CRITICAL corrigeables).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export MSYS_NO_PATHCONV=1
 
-# Le nom contient l adresse du registry, resolue par la machine QUI TIRE :
-# manager:5000 et jamais localhost:5000 (sur un worker, localhost = lui-meme).
-REG=${REGISTRY:-manager:5000}
+REG=${REGISTRY:-manager:5000}   # jamais localhost:5000 : le nom est resolu par la machine qui tire
 SERVICES=(comptes publications worker-medias)
 TRIVY=aquasec/trivy:0.67.2
 die() { echo "!! $*" >&2; exit 1; }
 
 VERSION=${1:-$(git describe --tags --exact-match 2>/dev/null || true)}
 [[ $VERSION =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "version attendue au format vX.Y.Z (recu : '${VERSION}')"
-[ -z "$(git status --porcelain)" ] || die "arbre de travail non propre : commitez avant de publier"
-SHA=$(git rev-parse --short=7 HEAD)
-FULL=$(git rev-parse HEAD)
+# REF : republier une version historique, ex. REF=demo/version-defectueuse (scenario 8).
+REF=${REF:-HEAD}
+FULL=$(git rev-parse --verify --quiet "$REF^{commit}") || die "REF introuvable : $REF"
+SHA=$(git rev-parse --short=7 "$FULL")
+[ "$REF" != HEAD ] || [ -z "$(git status --porcelain)" ] || die "arbre de travail non propre : commitez avant de publier"
+# Contexte extrait du commit : l'image sha-<commit> est exactement ce commit.
+CTX=$(mktemp -d); trap 'rm -rf "$CTX"' EXIT
+git archive "$FULL" services | tar -x -C "$CTX"
 
 mkdir -p logs
 LOG="logs/pipeline-$VERSION-sha-$SHA.log"
 exec > >(tee "$LOG") 2>&1
-echo "== pipeline $VERSION / commit $FULL / $(date -Iseconds)"
+echo "== pipeline $VERSION / commit $FULL ($REF) / $(date -Iseconds)"
 
 AUTH="nebula:$(cat .secrets/registry_password)"
-existe() {  # existe <depot> <tag> : le tag est-il deja publie ?
+existe() {  # existe <depot> <tag>
   [ "$(curl -s -o /dev/null -w '%{http_code}' -u "$AUTH" -I \
       -H 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.v2+json, application/vnd.oci.image.manifest.v1+json' \
       "http://$REG/v2/$1/manifests/$2")" = 200 ]
@@ -53,14 +46,13 @@ for s in "${SERVICES[@]}"; do
   docker build -q \
     --build-arg "APP_VERSION=$VERSION" --build-arg "VCS_REF=$FULL" \
     -t "$REG/nebula-$s:$VERSION" -t "$REG/nebula-$s:sha-$SHA" \
-    "./services/$s" >/dev/null
+    "$CTX/services/$s" >/dev/null
   echo "   $REG/nebula-$s:$VERSION  +  sha-$SHA"
 done
 
 if [ "${SCAN:-1}" = 1 ]; then
   echo "== 3. analyse de vulnerabilites (bloquante : CRITICAL corrigeables)"
   for s in "${SERVICES[@]}"; do
-    # Le rapport n'est affiche qu'en cas d'echec : sinon il noie le journal.
     rapport=$(docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v nebula-trivy-cache:/root/.cache \
       "$TRIVY" image --quiet --no-progress --scanners vuln --severity CRITICAL --ignore-unfixed \
       --exit-code 1 --format table "$REG/nebula-$s:$VERSION" 2>&1) \
