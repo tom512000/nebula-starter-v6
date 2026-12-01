@@ -1,47 +1,46 @@
 #!/usr/bin/env bash
-# Forme le Swarm Nebula : init du manager, adhesion des workers, labels.
-# A lancer depuis le POSTE, a la racine du depot, apres "vagrant up".
-#   bash scripts/cluster-swarm.sh
-# Idempotent : relance sans effet sur un cluster deja forme.
-#
-# Topologie : 1 manager + 2 workers (justification : README, "Topologie").
-# Labels :
-#   nebula-worker1  db=true    -> porte la base (volume local)
-#   nebula-worker2  bus=true   -> porte le bus  (volume local)
+# Forme le Swarm : init du manager, adhesion des workers, labels (cluster.conf).
+# Lance par make cluster. Idempotent.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source scripts/lib/cible.sh
 
-MANAGER=nebula-manager
-WORKERS=(nebula-worker1 nebula-worker2)
-
-# vagrant ssh renvoie des CRLF sous Windows : sans le tr, le jeton d'adhesion
-# porte un \r et le join echoue.
-run() { vagrant ssh "$1" -c "$2" 2>/dev/null | tr -d '\r'; }
+# tr : vagrant ssh renvoie des CRLF qui casseraient le jeton d'adhesion.
+run() { sur "$1" "$2" 2>/dev/null | tr -d '\r'; }
 etat() { run "$1" "docker info --format '{{.Swarm.LocalNodeState}}'"; }
 
-MANAGER_IP=$(run "$MANAGER" "cat /etc/nebula-node-ip")
-echo "== manager $MANAGER ($MANAGER_IP)"
+MANAGER_ADDR=$(run manager "cat /etc/nebula-node-ip")
+[ "$MANAGER_ADDR" = "$MANAGER_IP" ] || { echo "!! le manager annonce '$MANAGER_ADDR', cluster.conf dit $MANAGER_IP" >&2; exit 1; }
+echo "== manager $MANAGER_NOM ($MANAGER_ADDR)"
 
 # grep -x : "active" sans -x reconnait aussi "inactive".
-if ! etat "$MANAGER" | grep -qx active; then
-  run "$MANAGER" "docker swarm init --advertise-addr $MANAGER_IP"
+if ! etat manager | grep -qx active; then
+  # --advertise-addr : adresse joignable par les autres noeuds (pas la carte NAT).
+  run manager "docker swarm init --advertise-addr $MANAGER_ADDR"
 fi
 
-TOKEN=$(run "$MANAGER" "docker swarm join-token -q worker")
-for w in "${WORKERS[@]}"; do
-  echo "== $w : ports du manager"
-  run "$w" "for p in 2377 7946; do nc -z -w3 $MANAGER_IP \$p && echo \"   \$p/tcp OK\" || echo \"   !! \$p/tcp injoignable\"; done"
+TOKEN=$(run manager "docker swarm join-token -q worker")
+for w in worker1 worker2; do
+  echo "== $(nom_de $w) : ports du manager"
+  run "$w" "for p in 2377 7946; do nc -z -w3 $MANAGER_ADDR \$p && echo \"   \$p/tcp OK\" || echo \"   !! \$p/tcp injoignable\"; done"
   if ! etat "$w" | grep -qx active; then
-    # --advertise-addr : chaque VM a aussi une carte NAT en 10.0.2.15,
-    # identique partout. Sans ce drapeau, l'overlay (4789/udp) ne passe pas.
-    run "$w" "docker swarm join --advertise-addr \$(cat /etc/nebula-node-ip) --token $TOKEN $MANAGER_IP:2377"
+    run "$w" "docker swarm join --advertise-addr \$(cat /etc/nebula-node-ip) --token $TOKEN $MANAGER_ADDR:2377"
   fi
 done
 
-run "$MANAGER" "docker node update --label-add db=true  nebula-worker1 >/dev/null"
-run "$MANAGER" "docker node update --label-add bus=true nebula-worker2 >/dev/null"
+# Labels : poses s'ils sont dans cluster.conf, retires sinon.
+for w in worker1 worker2; do
+  var="LABELS_${w^^}"; voulus=" ${!var:-} "
+  for l in db bus; do
+    if [[ $voulus == *" $l=true "* ]]; then
+      run manager "docker node update --label-add $l=true $(nom_de $w) >/dev/null"
+    else
+      run manager "docker node update --label-rm $l $(nom_de $w) >/dev/null 2>&1 || true"
+    fi
+  done
+done
 
 echo
-run "$MANAGER" "docker node ls"
+run manager "docker node ls"
 echo
-run "$MANAGER" "docker node ls -q | xargs docker node inspect --format '{{.Description.Hostname}}  addr={{.Status.Addr}}  role={{.Spec.Role}}  labels={{json .Spec.Labels}}'"
+run manager "docker node ls -q | xargs docker node inspect --format '{{.Description.Hostname}}  addr={{.Status.Addr}}  role={{.Spec.Role}}  labels={{json .Spec.Labels}}'"

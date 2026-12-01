@@ -1,13 +1,11 @@
 #!/usr/bin/env bash
-# Verifie la chaine complete, depuis le poste :
-#   comptes -> publications -> bus -> worker-medias, plus cache et repartition.
-#   make smoke                 (NODE_IP=192.168.56.121 make smoke : un autre noeud)
-#
-# --resolve evite d'avoir a editer le fichier hosts de Windows (droits admin) :
-# curl envoie bien "Host: nebula.local" a l'IP du noeud choisi.
+# Verifie la chaine complete depuis le poste : comptes, publications, bus, cache, repartition.
+#   make smoke   [NODE_IP=<autre noeud>]
+# curl --resolve : pas besoin de modifier le fichier hosts.
 set -euo pipefail
 H=${1:-nebula.local}
-IP=${NODE_IP:-192.168.56.120}
+source "$(dirname "$0")/lib/cible.sh"
+IP=${NODE_IP:-$MANAGER_IP}
 B="http://$H"
 C=(curl -fsS --max-time 5 --resolve "$H:80:$IP")
 ok=0

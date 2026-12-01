@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
-# Charge continue pendant une operation (mise a jour, scale, panne), depuis le
-# poste. Chaque cycle : 1 lecture du fil, 1 lecture de compte, 1 /api/health
-# (qui donne la VERSION servie), 1 publication (ecriture). Bilan a la fin.
-#   bash scripts/charge.sh 120 &      # 120 s, puis lancer l'operation
+# Charge continue depuis le poste pendant une operation, puis bilan.
+# Chaque cycle : fil, compte, /api/health (version servie), publication.
 #   make charge D=120
 set -uo pipefail
 D=${1:-60}
-IP=${NODE_IP:-192.168.56.120}
+source "$(dirname "$0")/lib/cible.sh"
+IP=${NODE_IP:-$MANAGER_IP}
 H=nebula.local
 OUT=${OUT:-logs/charge-$(date +%H%M%S).log}
 mkdir -p "$(dirname "$OUT")"
