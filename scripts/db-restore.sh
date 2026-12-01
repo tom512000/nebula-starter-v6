@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# Restauration de la base. A lancer SUR LE MANAGER :
-#   make restore F=nebula-AAAAMMJJ-HHMMSS.dump     (depuis le poste)
-# Remplace le contenu de la base par celui de la sauvegarde (--clean).
+# Restauration de la base (remplace son contenu). S'execute sur le manager.
+#   make restore F=nebula-AAAAMMJJ-HHMMSS.dump
 set -euo pipefail
 cd "$(dirname "$0")/.."
 F=${1:?usage : db-restore.sh <fichier dans backups/>}

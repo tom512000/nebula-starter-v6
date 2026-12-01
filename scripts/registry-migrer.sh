@@ -1,19 +1,13 @@
 #!/usr/bin/env bash
-# MIGRATION PONCTUELLE (6 octobre 2026) : ancien registry (sur le poste,
-# 192.168.56.1:5000) -> nouveau registry (manager:5000). A lancer SUR LE MANAGER.
-#
-# On COPIE, on ne reconstruit pas : skopeo transfere les manifestes et les
-# couches tels quels (--preserve-digests). Chaque tag garde exactement le meme
-# digest : v1.2.0 designe toujours les memes octets, et les versions deja
-# deployees restent des cibles valides de retour arriere.
+# Migration ponctuelle (6 oct. 2026) d'un registry a l'autre, sur le manager.
+# Copie sans reconstruction (skopeo --preserve-digests) : digests identiques.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 SRC=${SRC:-192.168.56.1:5000}
 DST=${DST:-manager:5000}
 SKOPEO=quay.io/skopeo/stable:v1.16.1
 
-# Fichier d'authentification temporaire (les deux registries ont le meme
-# mot de passe) : rien sur la ligne de commande, supprime a la fin.
+# Identifiants dans un fichier temporaire, jamais sur la ligne de commande.
 AUTH=$(mktemp); trap 'rm -f "$AUTH"' EXIT; chmod 600 "$AUTH"
 B64=$(printf 'nebula:%s' "$(cat .secrets/registry_password)" | base64 -w0)
 printf '{"auths":{"%s":{"auth":"%s"},"%s":{"auth":"%s"}}}' "$SRC" "$B64" "$DST" "$B64" > "$AUTH"

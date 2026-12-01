@@ -1,11 +1,7 @@
 #!/usr/bin/env bash
-# Cree les secrets Swarm de Nebula. A lancer SUR LE MANAGER, depuis /vagrant :
-#   make secrets            (depuis le poste)
-#
-# Les valeurs sont generees une fois dans .secrets/ (hors Git, .gitignore),
-# puis copiees dans le Raft du Swarm, chiffre. Aucune valeur n'est affichee.
-# Idempotent : un secret deja present n'est pas recree (un secret Swarm est
-# immuable ; la rotation passe par un nouveau nom _v2, voir PROCEDURES.md).
+# Cree les secrets Swarm. S'execute sur le manager.   make secrets
+# Valeurs generees une fois dans .secrets/ (hors Git), jamais affichees.
+# Idempotent. Rotation : nouveau nom _v2 (voir PROCEDURES.md).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 D=.secrets
@@ -23,8 +19,7 @@ cree() {    # cree <nom swarm> <fichier>
 echo "== valeurs (.secrets/, hors Git)"
 for s in pg_password bus_password cache_password portainer_password edge_admin_password; do genere "$s"; done
 
-# Traefik attend un fichier htpasswd (bcrypt) pour l'authentification du
-# tableau de bord : on le derive du mot de passe, sans l'afficher.
+# htpasswd (bcrypt) du tableau de bord Traefik
 if [ ! -s "$D/edge_admin_users" ]; then
   docker run --rm --entrypoint htpasswd httpd:2.4-alpine -Bbn admin "$(cat "$D/edge_admin_password")" \
     | tr -d '\r' | sed '/^$/d' > "$D/edge_admin_users"

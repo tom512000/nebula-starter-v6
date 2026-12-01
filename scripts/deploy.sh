@@ -1,10 +1,6 @@
 #!/usr/bin/env bash
-# Deploie (ou met a jour) Nebula. A lancer SUR LE MANAGER, depuis /vagrant :
-#   make deploy TAG=v1.0.0          (depuis le poste)
-#
-# Ne reconstruit JAMAIS : deploie une image deja publiee par le pipeline,
-# designee par son tag (vX.Y.Z ou sha-<commit>). Swarm epingle ensuite le
-# digest exact dans la definition du service.
+# Deploie une version DEJA publiee (jamais de build). S'execute sur le manager.
+#   make deploy TAG=v1.0.0 | sha-xxxxxxx
 set -euo pipefail
 cd "$(dirname "$0")/.."
 TAG=${1:?usage : deploy.sh <vX.Y.Z | sha-xxxxxxx>}
@@ -20,16 +16,12 @@ for s in comptes publications worker-medias; do
   echo "   nebula-$s:$TAG OK"
 done
 
-# Fichier principal + un fichier par service ajoute (swarm/services/*.yml).
 FILES=(-c swarm/stack.nebula.yml)
 for f in swarm/services/*.yml; do [ -e "$f" ] && FILES+=(-c "$f"); done
 echo "== docker stack deploy ${FILES[*]}"
 
-# --with-registry-auth : le manager transmet ses identifiants aux workers,
-# sinon ils ne peuvent pas tirer les images.
-# --detach=false : la commande attend la convergence (et montre un rollback).
-# --prune : un service dont le fichier a disparu est retire (deploiement
-# declaratif : le cluster reflete exactement les fichiers).
+# --with-registry-auth : identifiants transmis aux workers.
+# --prune : un service dont le fichier a disparu est retire.
 docker stack deploy "${FILES[@]}" --with-registry-auth --prune --detach=false nebula
 
 echo

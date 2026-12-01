@@ -1,18 +1,6 @@
-# ===========================================================================
-# Registry Nebula : un CONTENEUR SIMPLE sur nebula-manager, PAS un service Swarm.
-#
-#   make registry          (depuis le poste : genere les identifiants, demarre,
-#                           connecte le manager)
-#
-# Pourquoi pas un service Swarm : pour redemarrer le cluster il faut tirer les
-# images, et pour tirer les images il faudrait que le cluster tourne. Ce
-# conteneur est relance par le daemon Docker du manager (restart: always) des
-# le demarrage de la VM, sans attendre le Swarm.
-#
-# Les trois VMs le joignent sous le nom manager:5000 (/etc/hosts, provisionnement).
-# Le nom est resolu par la machine QUI TIRE : jamais localhost:5000, qui sur
-# un worker designerait... le worker lui-meme.
-# ===========================================================================
+# Registry Nebula : conteneur SIMPLE sur le manager, PAS un service Swarm.
+# Pour redemarrer le cluster il faut tirer les images : le registry ne peut pas
+# dependre du cluster. Relance par le daemon (restart: always).   make registry
 name: nebula-registry
 
 services:
@@ -25,13 +13,10 @@ services:
       REGISTRY_AUTH: htpasswd
       REGISTRY_AUTH_HTPASSWD_REALM: "Registry Nebula"
       REGISTRY_AUTH_HTPASSWD_PATH: /auth/htpasswd
-      # Autorise la suppression de manifestes (purge des vieilles versions).
       REGISTRY_STORAGE_DELETE_ENABLED: "true"
     volumes:
       - registry_data:/var/lib/registry
-      # Copie LOCALE au manager (pas /vagrant) : au redemarrage de la VM, le
-      # daemon relance ce conteneur avant que Vagrant ait monte /vagrant.
-      - /etc/nebula-registry/htpasswd:/auth/htpasswd:ro
+      - /etc/nebula-registry/htpasswd:/auth/htpasswd:ro   # copie locale, disponible des le boot
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:5000/v2/"]
       interval: 15s

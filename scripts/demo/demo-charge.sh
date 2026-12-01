@@ -1,13 +1,5 @@
 #!/usr/bin/env bash
-# Demo 3 : Swarm MULTIPLIE un service et REPARTIT le travail.
-#                                                    make demo-charge  (~6 min)
-#
-#   Etape 1  comptes passe de 3 a 6 copies : Swarm les place sur les machines
-#            autorisees, et les requetes se repartissent sur les 6.
-#   Etape 2  20 publications d'un coup : le worker les traite en arriere-plan.
-#            Avec 2 copies, puis avec 4 : on mesure le temps pour vider la file.
-#
-# Tout revient a l'etat initial a la fin (3 comptes, 2 workers).
+# Demo 3 : comptes de 3 a 6 copies, puis file videe par 2 puis 4 workers.   make demo-charge
 source "$(dirname "$0")/commun.sh"
 
 par_machine() { m "docker service ps nebula_$1 --filter desired-state=running --format '{{.Node}}'" | sort | uniq -c | awk '{printf "%s x%s  ", $2, $1}'; }

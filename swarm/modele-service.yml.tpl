@@ -1,11 +1,5 @@
-# ===========================================================================
-# Service __NOM__ : ajoute par scripts/ajouter-service.sh (scenario 10).
-# Deploye avec la stack nebula (make deploy fusionne swarm/services/*.yml).
-# Memes conventions que les sept autres : reseaux, rolling update, rollback,
-# limites, routage par labels. Aucune modification de l'edge ni des autres.
-#
-#   http://nebula.local/svc/__NOM__/...    (prefixe retire avant le service)
-# ===========================================================================
+# Service __NOM__, genere par scripts/ajouter-service.sh (scenario 10).
+# Route : http://nebula.local/svc/__NOM__/...
 services:
   __NOM__:
     image: __IMAGE__

@@ -1,39 +1,18 @@
-# ===========================================================================
-# NEBULA : la stack applicative (le livrable du projet).
-#
-#   make deploy TAG=v1.0.0        # depuis le poste (voir PROCEDURES.md)
-#
-# equivaut, sur le manager, a :
-#   REGISTRY=registry.local:5000 TAG=v1.0.0 docker stack deploy \
-#     -c swarm/stack.nebula.yml [-c swarm/services/*.yml] --with-registry-auth nebula
-#
-# Prealables : edge deploye (stack.edge.yml, cree le reseau edge_public),
-# secrets crees (scripts/secrets.sh), images publiees (scripts/pipeline.sh).
-#
-# Conventions (ce qui rend l'ajout d'un 8e service possible en 10 minutes) :
-#   - images      ${REGISTRY}/nebula-<service>:<vX.Y.Z | sha-xxxxxxx>  (jamais latest)
-#   - reseaux     interne (donnees, jamais expose) + edge_public (via Traefik)
-#   - secrets     nebula_<usage>_v<N>, montes sous /run/secrets/<usage>
-#   - routage     /api/<route du contrat>   et   /svc/<service>/...  (labels)
-#   - placement   donnees sur un noeud etiquete, sans-etat ailleurs
-# Les blocs x-* ci-dessous sont les briques reutilisees par chaque service.
-# ===========================================================================
+# Stack applicative Nebula.   make deploy TAG=v1.0.0
+# Prealables : stack edge (reseau edge_public), secrets, images publiees.
+# Conventions : image ${REGISTRY}/nebula-<service>:<tag>, reseaux interne +
+# edge_public, secrets nebula_<usage>_v<N>, routes /api/... et /svc/<service>/...
 
 # --- Briques communes -------------------------------------------------------
 
-# Politique des services SANS ETAT : rolling update sans coupure, retour
-# arriere automatique, redemarrage quoi qu'il arrive.
 x-deploy-sans-etat: &deploy-sans-etat
   replicas: 3
   placement:
-    # La machine de la base ne porte pas les services sans etat (scenario 5).
-    constraints: [node.labels.db != true]
+    constraints: [node.labels.db != true]   # jamais sur la machine de la base
   update_config:
     parallelism: 1
     delay: 10s
-    # La nouvelle tache doit etre "healthy" AVANT l'arret de l'ancienne.
-    order: start-first
-    # Echec = une tache qui tombe pendant la fenetre "monitor" -> rollback seul.
+    order: start-first          # la nouvelle tache est saine avant l'arret de l'ancienne
     failure_action: rollback
     monitor: 30s
     max_failure_ratio: 0
@@ -41,33 +20,27 @@ x-deploy-sans-etat: &deploy-sans-etat
     parallelism: 1
     delay: 5s
     order: start-first
-    failure_action: pause       # un rollback qui echoue s'arrete et attend un humain
+    failure_action: pause       # un rollback en echec attend un humain
     monitor: 15s
   restart_policy: &restart-toujours
-    # any et non on-failure : un arret propre (exit 0, SIGTERM au redemarrage
-    # d'un noeud) laisserait sinon la tache en "Complete", jamais remplacee.
-    condition: any
+    condition: any              # "on-failure" laisserait une tache arretee proprement en Complete
     delay: 5s
     window: 60s
   resources:
     limits: { cpus: "0.50", memory: 128M }
     reservations: { memory: 48M }
 
-# Politique des services AVEC ETAT : une seule instance, et surtout
-# stop-first : deux Postgres sur le meme volume corrompraient les donnees.
 x-deploy-avec-etat: &deploy-avec-etat
   replicas: 1
   update_config:
     parallelism: 1
-    order: stop-first
+    order: stop-first           # deux instances sur le meme volume le corromperaient
     failure_action: rollback
     monitor: 30s
   rollback_config:
     order: stop-first
   restart_policy: *restart-toujours
 
-# Connexion a la base : le mot de passe est un FICHIER (secret Swarm), jamais
-# une variable. Le code lit POSTGRES_PASSWORD_FILE.
 x-env-db: &env-db
   PGHOST: db
   POSTGRES_DB: nebula
@@ -76,9 +49,7 @@ x-env-db: &env-db
 
 services:
 
-  # =========================================================================
-  # Services applicatifs SANS ETAT
-  # =========================================================================
+  # --- Services sans etat ---------------------------------------------------
 
   comptes:
     image: ${REGISTRY:?REGISTRY requis}/nebula-comptes:${TAG:?TAG requis, jamais latest}
@@ -94,11 +65,9 @@ services:
         - traefik.http.services.comptes.loadbalancer.server.port=3000
         - traefik.http.services.comptes.loadbalancer.healthcheck.path=/health
         - traefik.http.services.comptes.loadbalancer.healthcheck.interval=10s
-        # Contrat : /api/comptes, /api/comptes/{id}
         - traefik.http.routers.comptes.rule=Host(`nebula.local`) && PathPrefix(`/api/comptes`)
         - traefik.http.routers.comptes.middlewares=retry@swarm,api-strip@swarm
         - traefik.http.routers.comptes.service=comptes
-        # Convention d'exploitation : /svc/comptes/health
         - traefik.http.routers.comptes-svc.rule=Host(`nebula.local`) && PathPrefix(`/svc/comptes`)
         - traefik.http.routers.comptes-svc.middlewares=retry@swarm,svc-strip@swarm
         - traefik.http.routers.comptes-svc.service=comptes
@@ -109,9 +78,7 @@ services:
       <<: *env-db
       COMPTES_URL: http://comptes:3000
     secrets: [pg_password, bus_password, cache_password]
-    # Le code attend REDIS_URL et AMQP_URL, qui contiennent les mots de passe.
-    # Les ecrire dans "environment" les rendrait lisibles par docker service
-    # inspect : on les construit au demarrage depuis les secrets.
+    # URLs construites au demarrage depuis les secrets : invisibles dans docker service inspect.
     command:
       - sh
       - -c
@@ -129,8 +96,6 @@ services:
         - traefik.http.services.publications.loadbalancer.server.port=3000
         - traefik.http.services.publications.loadbalancer.healthcheck.path=/health
         - traefik.http.services.publications.loadbalancer.healthcheck.interval=10s
-        # Contrat : /api/publications, /api/fil ; /api/health sert la preuve
-        # de repartition du smoke test.
         - traefik.http.routers.publications.rule=Host(`nebula.local`) && (PathPrefix(`/api/publications`) || Path(`/api/fil`) || Path(`/api/health`))
         - traefik.http.routers.publications.middlewares=retry@swarm,api-strip@swarm
         - traefik.http.routers.publications.service=publications
@@ -150,11 +115,8 @@ services:
         export AMQP_URL="amqp://nebula:$$(cat /run/secrets/bus_password)@bus:5672"
         && exec node src/index.js
     volumes:
-      # Une trace par publication. Volume local au noeud : chaque replica
-      # ecrit les siennes (le champ traite_par dit qui a traite quoi).
-      - traces:/data
-    # edge_public uniquement pour /svc/worker-medias/health (aucune route metier).
-    networks: [interne, edge_public]
+      - traces:/data            # une trace par publication, locale au noeud
+    networks: [interne, edge_public]   # edge_public : /svc/worker-medias/health seulement
     deploy:
       <<: *deploy-sans-etat
       replicas: 2
@@ -166,9 +128,7 @@ services:
         - traefik.http.routers.worker-medias-svc.middlewares=retry@swarm,svc-strip@swarm
         - traefik.http.routers.worker-medias-svc.service=worker-medias
 
-  # =========================================================================
-  # Dependances d'infrastructure (reseau "interne" UNIQUEMENT)
-  # =========================================================================
+  # --- Dependances d'infrastructure : reseau interne uniquement -------------
 
   db:
     image: postgres:18-alpine
@@ -178,14 +138,10 @@ services:
       POSTGRES_PASSWORD_FILE: /run/secrets/pg_password
     secrets: [pg_password]
     configs:
-      # Schema cree au premier demarrage du volume. Une config, pas un bind
-      # mount : le noeud de la base n'a pas le depot.
-      - source: db_init
+      - source: db_init          # config et non bind mount : le noeud de la base n'a pas le depot
         target: /docker-entrypoint-initdb.d/init.sql
     volumes:
-      # Postgres 18 : PGDATA = /var/lib/postgresql/18/docker -> on monte le
-      # parent. Monter .../data fait refuser le demarrage a l'image.
-      - db_data:/var/lib/postgresql
+      - db_data:/var/lib/postgresql   # Postgres 18 : le parent de PGDATA
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U nebula -d nebula"]
       interval: 10s
@@ -197,8 +153,7 @@ services:
     deploy:
       <<: *deploy-avec-etat
       placement:
-        # Volume local au noeud : la base DOIT revenir sur la meme machine.
-        constraints: [node.labels.db == true]
+        constraints: [node.labels.db == true]   # volume local : toujours le meme noeud
       resources:
         limits: { cpus: "1.0", memory: 384M }
         reservations: { memory: 128M }
@@ -206,9 +161,8 @@ services:
   cache:
     image: redis:7.4-alpine
     secrets: [cache_password]
-    # Configuration par l'entree standard : le mot de passe n'apparait ni dans
-    # le fichier, ni dans la ligne de commande du processus.
-    # Cache volatile : aucune persistance, memoire bornee, eviction LRU.
+    # Configuration par l'entree standard : mot de passe absent de la ligne de commande.
+    # Cache volatile : pas de persistance, memoire bornee.
     entrypoint:
       - sh
       - -c
@@ -230,11 +184,7 @@ services:
 
   bus:
     image: rabbitmq:4.3-management-alpine
-    # Nom d'hote FIXE : RabbitMQ range ses donnees sous rabbit@<hostname>.
-    # Avec le hostname par defaut (l'id du conteneur), chaque nouvelle tache
-    # repartirait sur un repertoire vide et les messages en attente seraient
-    # perdus.
-    hostname: nebula-bus
+    hostname: nebula-bus         # RabbitMQ range ses donnees sous rabbit@<hostname>
     environment:
       RABBITMQ_DEFAULT_USER: nebula
       NEBULA_BUS_PASSWORD_FILE: /run/secrets/bus_password
@@ -246,12 +196,7 @@ services:
     entrypoint: ["sh", "/usr/local/bin/nebula-bus"]
     volumes:
       - bus_data:/var/lib/rabbitmq
-    # Sonde LEGERE : le port AMQP accepte-t-il les connexions ? Il n'ouvre
-    # qu'une fois le broker pret. rabbitmq-diagnostics lance une VM Erlang
-    # complete a chaque sonde : sur ces VMs, plusieurs secondes de CPU, et un
-    # broker qui met ~3 min a demarrer etait declare malade puis tue juste
-    # avant d'etre pret -> redemarrage en boucle (constate, charge 10 sur
-    # le noeud). start_period couvre le pire demarrage observe.
+    # Sonde legere : rabbitmq-diagnostics est trop lourd et tuait le broker au demarrage.
     healthcheck:
       test: ["CMD", "nc", "-z", "127.0.0.1", "5672"]
       interval: 15s
@@ -268,25 +213,19 @@ services:
         limits: { cpus: "1.0", memory: 512M }
         reservations: { memory: 192M }
 
-# ===========================================================================
-
 networks:
-  # Donnees et echanges internes. internal: aucune route vers l'exterieur ;
-  # db, cache et bus ne sont QUE sur ce reseau (scenario 4).
   interne:
     driver: overlay
-    internal: true
-  # Cree par la stack edge : on s'y rattache, on ne le recree pas.
+    internal: true               # aucune route vers l'exterieur
   edge_public:
-    external: true
+    external: true               # cree par la stack edge
 
 volumes:
   db_data:
   bus_data:
   traces:
 
-# Secrets crees hors fichier par scripts/secrets.sh. Le suffixe _v1 permet la
-# rotation : on cree _v2, on change "name" ici, on redeploie.
+# Crees par scripts/secrets.sh. Rotation : creer _v2, changer name, redeployer.
 secrets:
   pg_password:
     external: true
@@ -298,11 +237,10 @@ secrets:
     external: true
     name: nebula_cache_password_v1
 
-configs:
-  # Une config est immuable : modifier le fichier impose un nouveau nom.
+configs:                         # immuables : modifier le fichier impose un nouveau nom
   db_init:
     name: nebula_db_init_v1
     file: ../db/init.sql
   bus_entrypoint:
-    name: nebula_bus_entrypoint_v1
+    name: nebula_bus_entrypoint_v2
     file: ./bus/entrypoint.sh

@@ -1,17 +1,5 @@
-# ===========================================================================
-# Outil d'administration : Portainer CE.
-#
-#   make admin      ->  http://admin.nebula.local   (utilisateur admin)
-#
-# Acces CONTROLE :
-#   - aucun port publie : on passe par Traefik, comme tout le monde ;
-#   - restreint au reseau du lab (middleware admin-ip, IP source conservee
-#     grace au mode host de Traefik) ;
-#   - mot de passe administrateur fourni par un secret Swarm (Portainer se
-#     verrouille si personne ne l'initialise dans les 5 minutes).
-# Un agent par noeud (mode global) : le serveur ne monte aucun socket Docker
-# distant, il interroge les agents sur un reseau prive.
-# ===========================================================================
+# Administration : Portainer CE.   make admin -> http://admin.nebula.local
+# Aucun port publie : acces par Traefik, reseau du lab uniquement, mot de passe en secret.
 
 services:
 
@@ -49,7 +37,6 @@ services:
         - traefik.enable=true
         - traefik.http.routers.admin.rule=Host(`admin.nebula.local`)
         - traefik.http.routers.admin.entrypoints=web
-        # Reseau du lab uniquement (Portainer a deja son propre mot de passe).
         - traefik.http.routers.admin.middlewares=admin-ip@swarm
         - traefik.http.services.admin.loadbalancer.server.port=9000
 

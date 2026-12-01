@@ -9,8 +9,7 @@ WORKDIR /app
 ENV NODE_ENV=production PORT=3000
 ARG APP_VERSION=dev
 ENV APP_VERSION=$APP_VERSION
-# Tracabilite : la version ET le commit exact sont lisibles sur l image
-# (docker image inspect / docker service inspect), pas seulement dans le tag.
+# Version et commit lisibles sur l'image, pas seulement dans le tag.
 ARG VCS_REF=inconnu
 LABEL org.opencontainers.image.title="nebula-comptes" \
       org.opencontainers.image.version="$APP_VERSION" \

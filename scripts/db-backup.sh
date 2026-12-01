@@ -1,10 +1,6 @@
 #!/usr/bin/env bash
-# Sauvegarde de la base. A lancer SUR LE MANAGER :   make backup   (depuis le poste)
-#
-# Un job Swarm ephemere (replicated-job) sur le manager se connecte a "db" par
-# le reseau interne et ecrit un pg_dump (format custom) dans /vagrant/backups,
-# c'est-a-dire DIRECTEMENT sur le poste, hors du cluster : une sauvegarde
-# stockee sur le meme disque que la base ne protege de rien.
+# Sauvegarde de la base (pg_dump) par un job Swarm ephemere. S'execute sur le manager.
+#   make backup      (copie ensuite le dump sur le poste)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 TS=$(date +%Y%m%d-%H%M%S)

@@ -1,12 +1,4 @@
-# ===========================================================================
-# Developpement LOCAL, hors Swarm. Sert a verifier que les trois services
-# parlent entre eux avant de s'occuper du cluster.
-#
-#   docker compose -f compose.dev.yml up --build
-#   curl localhost:3002/fil
-#
-# Ce fichier N'EST PAS le livrable. Le livrable est swarm/stack.nebula.todo.yml.
-# ===========================================================================
+# Developpement local, hors Swarm (make dev). Le livrable est swarm/stack.nebula.yml.
 name: nebula-dev
 
 services:

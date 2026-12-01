@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# "Quels services tournent, sur quelles machines, en combien d'instances,
-# dans quelle version ?" -- en une commande.   make etat   (depuis le poste)
-# A lancer sur le manager.
+# Quels services, sur quelles machines, combien d'instances, quelle version.
+#   make etat        (s'execute sur le manager)
 set -uo pipefail
 STACK=${1:-nebula}
 

@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
-# Provisionnement d'un noeud Nebula : Docker Engine + configuration du daemon.
+# Provisionnement d'un noeud VAGRANT (repetition locale). Proxmox : infra/debian/.
 #   provision-noeud.sh <IP_DU_NOEUD> "<ip nom alias>;<ip nom alias>;..."
-# Appele par le Vagrantfile. Idempotent : "vagrant provision" le rejoue sans
-# casser le Swarm (le daemon redemarre, les taches reprennent seules).
+# Idempotent : "vagrant provision" le rejoue sans casser le Swarm.
 set -euo pipefail
 NODE_IP=$1
 NOEUDS=$2
@@ -17,11 +16,8 @@ fi
 command -v git >/dev/null || apt-get install -y -qq git >/dev/null
 usermod -aG docker vagrant
 
-# Horloge : sous Hyper-V (mode NEM), VirtualBox "abandonne le rattrapage"
-# apres une pause ou une charge, et la VM prend des HEURES de retard (constate :
-# 3 h 11 sur un worker) sans que timesyncd ne corrige. Un Swarm s'appuie sur
-# des certificats mTLS et horodate ses taches : chrony avec "makestep 1 -1"
-# remet l'heure d'un coup des que l'ecart depasse 1 s, a tout moment.
+# Horloge : sous Hyper-V, les VMs prenaient des heures de retard (certificats
+# mTLS du Swarm invalides). chrony recale des que l'ecart depasse 1 s.
 if ! command -v chronyd >/dev/null; then
   apt-get install -y -qq chrony >/dev/null
 fi
@@ -31,21 +27,11 @@ grep -q '^makestep 1 -1' /etc/chrony/chrony.conf || {
 }
 systemctl restart chrony
 
-# Noms des noeuds sur LES TROIS machines (aide-memoire, annexe D) : l'image
-# s'appelle manager:5000/nebula-xxx, et ce nom est resolu par la machine QUI
-# TIRE. Sans cette entree, worker1 ne sait pas ou est "manager" ("no such host").
+# Noms des noeuds sur les trois machines : manager:5000 est resolu par la machine qui tire.
 sed -i '/# nebula$/d; / registry\.local$/d' /etc/hosts
 IFS=';' read -r -a LIGNES <<< "$NOEUDS"
 for l in "${LIGNES[@]}"; do echo "$l  # nebula" >> /etc/hosts; done
 
-# insecure-registries : le registry tourne en HTTP (authentifie, non chiffre).
-# Sans cette ligne : "http: server gave HTTP response to HTTPS client".
-# registry-mirrors : les trois VMs sortent par l'IP publique du poste ; Docker
-# Hub limite les telechargements anonymes et a repondu "429 Too Many Requests"
-# pendant un build (constate). mirror.gcr.io sert les images Docker Hub sans
-# cette limite ; en cas d'echec du miroir, le daemon retombe sur Docker Hub.
-# log-driver local + rotation : sans rotation, les journaux remplissent le
-# disque de la VM en quelques jours de TP.
 mkdir -p /etc/docker
 cat > /etc/docker/daemon.json <<JSON
 {
@@ -56,26 +42,19 @@ cat > /etc/docker/daemon.json <<JSON
 }
 JSON
 systemctl enable docker >/dev/null 2>&1
-# Premier passage : redemarrage (le pilote de journaux ne se recharge pas).
-# Ensuite : simple rechargement (registres et miroirs se rechargent a chaud).
-# Un redemarrage du daemon d'un noeud deja dans le Swarm a fait perdre aux
-# autres noeuds l'entree DNS d'un service (constate : "ENOTFOUND bus").
+# Redemarrage la premiere fois (pilote de journaux), rechargement ensuite :
+# redemarrer le daemon d'un noeud du Swarm a deja fait perdre un DNS de service.
 if [ "$(docker info --format '{{.LoggingDriver}}' 2>/dev/null)" = local ]; then
   systemctl reload docker
 else
   systemctl restart docker
 fi
 
-# Registry (manager uniquement) : son port 5000 est publie par un conteneur
-# simple, donc ouvert a tout le reseau host-only, poste compris. Or un seul
-# port doit repondre depuis l'exterieur (le 80). Regle DOCKER-USER : sur
-# l'interface du reseau des VMs, 5000 n'est accepte QUE depuis les noeuds du
-# cluster. Service systemd : la regle est reposee a chaque demarrage.
+# Manager : le port 5000 du registry n'accepte que les noeuds du cluster.
 if [ "$(hostname)" = nebula-manager ]; then
   NOEUDS_IP=$(awk '/# nebula$/{print $1}' /etc/hosts | tr '\n' ' ')
   cat > /usr/local/sbin/nebula-registry-pare-feu <<SH
 #!/bin/sh
-# Registry manager:5000 : accessible aux seuls noeuds du cluster.
 for i in \$(seq 1 30); do iptables -nL DOCKER-USER >/dev/null 2>&1 && break; sleep 1; done
 iptables -C DOCKER-USER -i enp0s8 -p tcp --dport 5000 -j DROP 2>/dev/null \\
   || iptables -I DOCKER-USER -i enp0s8 -p tcp --dport 5000 -j DROP
@@ -104,14 +83,11 @@ UNIT
   /usr/local/sbin/nebula-registry-pare-feu
 fi
 
-# Le manager construit les images depuis le depot monte en /vagrant (dossier
-# Windows) : Git doit l'accepter malgre un proprietaire different.
+# Depot monte depuis Windows : proprietaire different, Git doit l'accepter.
 git config --system --get-all safe.directory | grep -qx /vagrant \
   || git config --system --add safe.directory /vagrant
 
-# Deux cartes par VM : enp0s3 (NAT, 10.0.2.15 sur TOUTES les VMs) et enp0s8
-# (reseau host-only). Le Swarm doit annoncer enp0s8 : on note l'adresse ici
-# pour scripts/cluster-swarm.sh.
+# Adresse a annoncer au Swarm (enp0s8 ; enp0s3 est le NAT, identique partout).
 echo "${NODE_IP}" > /etc/nebula-node-ip
 
 docker version --format '   {{.Server.Os}} / Engine {{.Server.Version}} / API {{.Server.APIVersion}}'

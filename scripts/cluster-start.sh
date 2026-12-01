@@ -1,13 +1,7 @@
 #!/usr/bin/env bash
-# Rallume le cluster : workers d'abord, manager en dernier.
-#   make cluster-start
-#
-# Chien de garde : sous Hyper-V, VirtualBox (mode NEM) fige parfois une VM des
-# le boot (constate a la premiere creation du manager : noyau fige 10 min,
-# "TM: Giving up catch-up attempt" dans VBox.log).
-# Chaque VM a DELAI secondes pour devenir joignable en SSH ; sinon elle est
-# eteinte de force et relancee (ESSAIS fois au plus). Le Swarm, lui, n'a rien
-# a faire : adresses fixes, chaque noeud rejoint seul et relance ses taches.
+# Vagrant : rallume workers puis manager (appele par scripts/cluster-cycle.sh).
+# Chien de garde : VirtualBox sous Hyper-V fige parfois une VM au boot ; une VM
+# injoignable apres DELAI s est eteinte de force et relancee (ESSAIS fois).
 set -uo pipefail
 cd "$(dirname "$0")/.."
 VBOX=${VBOX:-"/c/Program Files/Oracle/VirtualBox/VBoxManage.exe"}
