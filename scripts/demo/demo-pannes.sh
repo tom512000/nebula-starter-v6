@@ -1,24 +1,17 @@
 #!/usr/bin/env bash
-# Demo 2 : Swarm REPARE seul ce qui tombe.          make demo-pannes  (~4 min)
-#
-#   Etape 1  un conteneur de comptes est tue brutalement (docker kill) :
-#            les deux autres copies continuent de servir, Swarm en recree une.
-#   Etape 2  le conteneur de la BASE est tue : Swarm la relance sur sa machine
-#            (son volume y est), et les donnees sont toujours la.
-#
-# Personne ne relance rien a la main : on se contente de regarder.
+# Demo 2 : Swarm repare seul (copie de comptes tuee, puis base tuee).   make demo-pannes
 source "$(dirname "$0")/commun.sh"
 
 titre "Demo 2 - auto-reparation"
-dire "Etat desire (swarm/stack.nebula.yml) : comptes x3, db x1 sur nebula-worker1."
+dire "Etat desire (swarm/stack.nebula.yml) : comptes x3, db x1 sur le noeud db=true."
 dire "Swarm compare sans cesse l'etat reel a l'etat desire, et corrige l'ecart."
 pause
 
 if jouer 1; then
   etape "Etape 1 : on tue une copie de comptes"
   # Une copie au hasard parmi celles qui tournent ; nom du conteneur = <tache>.<id>
-  CIBLE=$(m "docker service ps nebula_comptes --no-trunc --filter desired-state=running --format '{{.Name}}.{{.ID}} {{.Node}}'" | shuf -n1)
-  TACHE=${CIBLE%% *}; NOEUD=${CIBLE##* }; ID=${TACHE##*.}
+  VICTIME=$(m "docker service ps nebula_comptes --no-trunc --filter desired-state=running --format '{{.Name}}.{{.ID}} {{.Node}}'" | shuf -n1)
+  TACHE=${VICTIME%% *}; NOEUD=${VICTIME##* }; ID=${TACHE##*.}
   dire "Victime : ${TACHE%.*} sur $NOEUD"
   n "$NOEUD" "docker kill $TACHE >/dev/null && echo '    docker kill : fait ($(date +%T))'"
   T0=$SECONDS

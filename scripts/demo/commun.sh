@@ -1,15 +1,9 @@
-# Boite a outils commune aux demos (a "sourcer", pas a lancer).
-#
-# Les demos tournent sur le POSTE : les requetes partent d'ici, comme celles
-# d'un vrai utilisateur, et l'etat du Swarm est lu sur le manager par ssh.
-#
-# Reglages (variables d'environnement) :
-#   NODE_IP   VM visee par les requetes         (defaut 192.168.56.120)
-#   PAUSE     secondes de pause entre etapes    (defaut 4 ; 0 = enchainer)
-#   ETAPES    etapes a jouer, ex. "1 3"         (defaut : toutes)
+# Outils communs aux demos (a sourcer). Requetes depuis le poste, etat lu sur le manager.
+# Reglages : NODE_IP (defaut : manager), PAUSE (defaut 4 s), ETAPES (ex. "1 3").
 
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
-NODE_IP=${NODE_IP:-192.168.56.120}
+source scripts/lib/cible.sh
+NODE_IP=${NODE_IP:-$MANAGER_IP}
 PAUSE=${PAUSE:-4}
 B=http://nebula.local
 CURL=(curl -s --max-time 3 --resolve "nebula.local:80:$NODE_IP")
@@ -20,22 +14,21 @@ titre() { printf '\n============================================================
 etape() { printf '\n--- %s\n' "$*"; }
 dire()  { printf '    %s\n' "$*"; }
 pause() { [ "$PAUSE" -gt 0 ] && sleep "$PAUSE"; return 0; }
-jouer() { [ -z "${ETAPES:-}" ] || [[ " $ETAPES " == *" $1 "* ]]; }   # jouer <n> : l'etape n est-elle demandee ?
+jouer() { [ -z "${ETAPES:-}" ] || [[ " $ETAPES " == *" $1 "* ]]; }
 chrono() { printf '+%3ss' "$((SECONDS - T0))"; }
 
 # --- acces au cluster ----------------------------------------------------------
-# m <commande> : execute sur le manager. n <noeud> <commande> : sur une VM.
-# "vagrant ssh" coute 3 a 12 s par appel sous Windows : trop lent pour suivre
-# une operation en direct. On genere UNE fois la configuration ssh de Vagrant
-# (ports et cles des VMs) et on appelle ssh directement : ~0,7 s par appel.
+# m <commande> : sur le manager.  n <noeud> <commande> : sur une VM.
+# Vagrant : ssh direct via ssh-config (vagrant ssh coute 3 a 12 s par appel).
 SSHCFG=logs/ssh-config
 mkdir -p logs
-vagrant ssh-config > "$SSHCFG" 2>/dev/null || rm -f "$SSHCFG"
+if [ "$CIBLE" = vagrant ]; then vagrant ssh-config > "$SSHCFG" 2>/dev/null || rm -f "$SSHCFG"; else rm -f "$SSHCFG"; fi
 n() {
-  if [ -s "$SSHCFG" ]; then ssh -F "$SSHCFG" -o LogLevel=ERROR -o ConnectTimeout=10 "$1" "$2" 2>/dev/null | tr -d '\r'
+  if [ "$CIBLE" != vagrant ]; then sur "$1" "$2" 2>/dev/null | tr -d '\r'
+  elif [ -s "$SSHCFG" ]; then ssh -F "$SSHCFG" -o LogLevel=ERROR -o ConnectTimeout=10 "$1" "$2" 2>/dev/null | tr -d '\r'
   else vagrant ssh "$1" -c "$2" 2>/dev/null | tr -d '\r'; fi
 }
-m() { n nebula-manager "$1"; }
+m() { n "$MANAGER_NOM" "$1"; }
 
 # version deployee d'un service (tag de l'image dans la definition Swarm)
 version_service() { m "docker service inspect nebula_$1 --format '{{.Spec.TaskTemplate.ContainerSpec.Image}}'" | sed 's/@.*//; s/.*://'; }
