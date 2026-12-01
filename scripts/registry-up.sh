@@ -1,14 +1,6 @@
 #!/usr/bin/env bash
-# Monte le registry Nebula SUR LE MANAGER, en conteneur simple (hors Swarm).
-#   make registry        (depuis le poste)
-#
-# Etapes de l'aide-memoire "Le registry et la chaine d'images", etape 1 :
-#   1. identifiants generes une fois dans .secrets/ (hors Git) ;
-#   2. htpasswd bcrypt copie en local sur le manager (/etc/nebula-registry) ;
-#   3. conteneur demarre par compose (restart: always) ;
-#   4. verification : 401 sans identifiants, 200 avec ;
-#   5. docker login manager:5000 (le manager pousse, et transmet ses
-#      identifiants aux workers au deploiement : --with-registry-auth).
+# Monte le registry sur le manager, en conteneur simple (hors Swarm).   make registry
+# Identifiants dans .secrets/, htpasswd bcrypt, verification 401/200, docker login.
 # Idempotent.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -22,11 +14,9 @@ if [ ! -s .secrets/registry_password ]; then
 fi
 PASS=$(cat .secrets/registry_password)
 
-# htpasswd en bcrypt (-B) : le registry refuse les autres algorithmes.
-sudo mkdir -p /etc/nebula-registry
-docker run --rm --entrypoint htpasswd httpd:2.4-alpine -Bbn "$USER_R" "$PASS" \
-  | sed '/^$/d' | sudo tee /etc/nebula-registry/htpasswd >/dev/null
-sudo chmod 644 /etc/nebula-registry/htpasswd
+# Ecrit par un conteneur (pas de sudo) ; mot de passe par l'entree standard.
+printf '%s' "$PASS" | docker run -i --rm -v /etc/nebula-registry:/out --entrypoint sh httpd:2.4-alpine \
+  -c "htpasswd -iBn '$USER_R' | sed '/^\$/d' > /out/htpasswd && chmod 644 /out/htpasswd"
 
 docker compose -f registry/compose.yaml up -d --quiet-pull
 for _ in $(seq 1 30); do curl -fs -o /dev/null -u "$USER_R:$PASS" "http://$REG/v2/" && break; sleep 1; done
